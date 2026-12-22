@@ -557,6 +557,8 @@ public sealed partial class MainWindow : Window
             Foreground = (Brush)Application.Current.Resources["MutedBrush"]
         });
 
+        panel.Children.Add(BuildSyncTestPanel());
+
         var hwBox = new ComboBox { ItemsSource = hwChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = Loc.T("Hardware acceleration", "Hardware-Beschleunigung"), Margin = new Thickness(0, 12, 0, 0) };
         hwBox.SelectedItem = hwChoices.FirstOrDefault(c => c.Value == _settings.HwDec) ?? hwChoices[0];
         var apiSwitch = new ToggleSwitch { Header = Loc.T("TCP API for Companion", "TCP-API für Companion"), IsOn = _settings.ApiEnabled, OnContent = Loc.T("On", "An"), OffContent = Loc.T("Off", "Aus") };
@@ -770,9 +772,9 @@ public sealed partial class MainWindow : Window
         if (_engine == null || _items.Count == 0) return;
 
         var baseItem = _engine.Current;
-        if (baseItem == null)
+        if (baseItem == null || ReferenceEquals(baseItem, Ctx?.SyncItem))
         {
-            // noch nichts auf Sendung: erste Taste startet das gewählte (bzw. erste) Medium
+            // noch nichts auf Sendung (oder nur der Sync-Test): erste Taste startet das gewählte (bzw. erste) Medium
             StartPlay(Selected ?? _items[0], select: true);
             return;
         }

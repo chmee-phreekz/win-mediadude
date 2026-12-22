@@ -89,6 +89,9 @@ internal static class MpvNative
     public static extern int mpv_command(IntPtr ctx, IntPtr[] args);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int mpv_command_async(IntPtr ctx, ulong replyUserData, IntPtr[] args);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

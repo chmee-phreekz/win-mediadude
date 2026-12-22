@@ -14,6 +14,8 @@ internal sealed class OutputChannel
     public NativeHost? CueHost { get; set; }
     public NativeHost? ProgHost { get; set; }
     public MediaItem? Selected { get; set; }
+    /// <summary>Testclip des Sync-Tests auf diesem Output; steht nicht in der Medienliste.</summary>
+    public MediaItem? SyncItem { get; set; }
 
     public string Title => $"Output {Number}";
     public string PlaylistFile => AppPaths.PlaylistFor(Number);

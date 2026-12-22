@@ -18,6 +18,8 @@ internal sealed class MpvPlayer : IDisposable
     /// <summary>END_FILE: (reason, error). reason 4 = Fehler, 2 = Stop, 0 = EOF.</summary>
     public event Action<int, int>? FileEnded;
     public event Action? FileLoaded;
+    /// <summary>Nach dem Laden oder einem Seek steht das erste Bild bereit.</summary>
+    public event Action? PlaybackRestarted;
 
     public MpvPlayer()
     {
@@ -69,7 +71,12 @@ internal sealed class MpvPlayer : IDisposable
         return s switch { "yes" => true, "no" => false, _ => null };
     }
 
-    public int Command(params string[] args)
+    public int Command(params string[] args) => Send(args, MpvNative.mpv_command);
+
+    /// <summary>Kehrt sofort zurück; mpv führt den Befehl in seinem eigenen Thread aus.</summary>
+    public int CommandAsync(params string[] args) => Send(args, (h, ptrs) => MpvNative.mpv_command_async(h, 0, ptrs));
+
+    private int Send(string[] args, Func<IntPtr, IntPtr[], int> send)
     {
         if (_h == IntPtr.Zero) return -1;
         var ptrs = new IntPtr[args.Length + 1];
@@ -77,7 +84,7 @@ internal sealed class MpvPlayer : IDisposable
         {
             for (int i = 0; i < args.Length; i++) ptrs[i] = Marshal.StringToCoTaskMemUTF8(args[i]);
             ptrs[args.Length] = IntPtr.Zero;
-            return MpvNative.mpv_command(_h, ptrs);
+            return send(_h, ptrs);
         }
         finally
         {
@@ -108,6 +115,10 @@ internal sealed class MpvPlayer : IDisposable
         else if (id == EvFileLoaded)
         {
             FileLoaded?.Invoke();
+        }
+        else if (id == EvPlaybackRestart)
+        {
+            PlaybackRestarted?.Invoke();
         }
         return (id, err);
     }
