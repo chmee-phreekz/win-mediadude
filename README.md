@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.8
+**Version:** 0.8.9
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -14,6 +14,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
 - **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
 - **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
+- **Seamless loops**: picture and sound repeat without a pause (see [Seamless loops](#seamless-loops))
 - **Watch folder**: files copied into a folder fill the media lists automatically
 - **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
 - **USB presenter support** for next and previous
@@ -63,6 +64,17 @@ Edit values directly in the table:
 | Mute | Mutes the item's audio |
 
 Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+
+### Seamless loops
+
+Items set to `Loop` repeat without a held frame or a gap in the sound, also with a start and end time inside the file. The section is played as one long timeline of repeats instead of jumping back at the end.
+
+- **Exceptions:** MPEG streams (`.ts`, `.m2ts`, `.mts`, `.mpg`, `.vob` and similar) and raw H.264/HEVC files jump back at the end, with a short pause. Convert them to MP4, MOV or MKV for a seamless loop.
+- **Very long runs:** after 20,000 repeats or 7 days, whichever comes first, playback jumps back once with a short pause.
+- **Changing a running item:** a new start time, end time or switch to `Loop` takes effect when the current pass ends. That one transition may show a short pause.
+- **Lists from older versions:** an item may loop with a short pause until the player has read the missing file details in the background.
+- **Sound:** the end of the clip must fit its beginning. The player does not crossfade.
+- **Decoding:** looping videos use hardware decoding with a copy to main memory, and decode up to one second ahead. This needs more memory than normal playback, especially in 4K.
 
 ### Keyboard and USB presenter
 
@@ -183,12 +195,18 @@ WinUI 3 cannot embed native video windows. The preview and program monitors are 
 
 ## Testing status
 
-The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. The watch folder's scanning and list updates have been tested on Linux with real files and libmpv, but not together with the user interface, the outputs or Windows file locking. When you first build and run it, check:
+The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. The watch folder's scanning and list updates have been tested on Linux with real files and libmpv, but not together with the user interface, the outputs or Windows file locking.
+
+Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
+
+When you first build and run it, check:
 
 - the complete build, including XAML
 - the position of the video monitors with display scaling and several displays
 - switching between items without flashes or black frames
 - stopping, pausing and looping at the configured start and end times
+- seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
+- changing the start, end or `Playback` of an item while it is looping
 - several outputs running at once, each with its own audio device
 - choosing a watch folder in the settings dialog
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode

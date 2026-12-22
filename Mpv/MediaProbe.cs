@@ -30,6 +30,71 @@ internal static class MediaProbe
     /// <summary>Standard-Anzeigedauer für Bilder (in der Tabelle über "Ende" änderbar).</summary>
     public const double DefaultImageSeconds = 10;
 
+    private static MpvPlayer CreatePlayer()
+    {
+        var p = new MpvPlayer();
+        p.SetOption("config", "no");
+        p.SetOption("terminal", "no");
+        p.SetOption("idle", "yes");
+        p.SetOption("vo", "null");
+        p.SetOption("ao", "null");
+        p.SetOption("pause", "yes");
+        p.SetOption("keep-open", "yes");
+        p.SetOption("hwdec", "no");
+        p.SetOption("audio-display", "no");
+        p.SetOption("ytdl", "no");
+        p.SetOption("load-scripts", "no");
+        p.SetOption("msg-level", "all=no");
+        p.Initialize();
+        return p;
+    }
+
+    private static bool WaitFor(MpvPlayer p, int eventId, double seconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            var (id, _) = p.WaitEvent(0.1);
+            if (id == eventId) return true;
+            if (id == MpvPlayer.EvEndFile || id == MpvPlayer.EvShutdown) return false;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Erster Zeitstempel und Ende des letzten Videoframes. Die Dauer reicht für einen Loop nicht: Sie zählt die Tonspur
+    /// mit, und die ist z. B. bei AAC meist etwas länger als das Bild.
+    /// </summary>
+    private static (double fileStart, double? videoEnd) ReadLoopData(MpvPlayer p, MediaItem item)
+    {
+        double start = p.GetDouble("demuxer-start-time") ?? 0;
+        if (!item.HasVideo || item.IsImage) return (start, null);
+
+        p.SetProperty("aid", "no");   // sonst kann time-pos das Ende der Tonspur melden
+        while (p.WaitEvent(0).id != 0) { }
+        double? last = null;
+        if (p.Command("seek", "100", "absolute-percent+exact") >= 0 && WaitFor(p, MpvPlayer.EvPlaybackRestart, 5))
+            last = p.GetDouble("time-pos");
+        double? end = last + 1 / item.FpsSafe;
+        return (start, end > item.Duration - 1 && end < item.Duration + 0.5 / item.FpsSafe ? end : null);
+    }
+
+    /// <summary>Loop-Daten für Einträge aus Listen älterer Versionen; null, wenn die Datei sich nicht lesen lässt.</summary>
+    public static (double fileStart, double? videoEnd)? LoopData(MediaItem item)
+    {
+        try
+        {
+            using var p = CreatePlayer();
+            if (p.Command("loadfile", item.Path, "replace") < 0 || !WaitFor(p, MpvPlayer.EvPlaybackRestart, 10)) return null;
+            return ReadLoopData(p, item);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("LoopData " + item.Path + ": " + ex);
+            return null;
+        }
+    }
+
     public static (MediaItem? item, string error) Probe(string path)
     {
         try
@@ -38,31 +103,11 @@ internal static class MediaProbe
             var info = new System.IO.FileInfo(path);
             var stamp = info.Exists ? new FileStamp(info.Length, info.LastWriteTimeUtc) : null;
 
-            using var p = new MpvPlayer();
-            p.SetOption("config", "no");
-            p.SetOption("terminal", "no");
-            p.SetOption("idle", "yes");
-            p.SetOption("vo", "null");
-            p.SetOption("ao", "null");
-            p.SetOption("pause", "yes");
-            p.SetOption("hwdec", "no");
-            p.SetOption("audio-display", "no");
-            p.SetOption("ytdl", "no");
-            p.SetOption("load-scripts", "no");
-            p.SetOption("msg-level", "all=no");
-            p.Initialize();
-
+            using var p = CreatePlayer();
             if (p.Command("loadfile", path, "replace") < 0)
                 return (null, Loc.T("The file could not be opened.", "Datei konnte nicht geöffnet werden."));
 
-            bool loaded = false;
-            var deadline = DateTime.UtcNow.AddSeconds(20);
-            while (DateTime.UtcNow < deadline)
-            {
-                var (id, _) = p.WaitEvent(0.1);
-                if (id == MpvPlayer.EvFileLoaded) { loaded = true; break; }
-                if (id == MpvPlayer.EvEndFile || id == MpvPlayer.EvShutdown) break;
-            }
+            bool loaded = WaitFor(p, MpvPlayer.EvFileLoaded, 20);
             if (!loaded) return (null, Loc.T("The file could not be read (unsupported format?).", "Datei konnte nicht gelesen werden (Format nicht unterstützt?)."));
 
             double dur = p.GetDouble("duration") ?? 0;
@@ -121,6 +166,11 @@ internal static class MediaProbe
             if (!item.HasVideo && !item.HasAudio) return (null, Loc.T("No video or audio track found.", "Weder Video- noch Audiospur gefunden."));
 
             item.EndSec = item.Duration;
+            if (!item.IsImage)
+            {
+                WaitFor(p, MpvPlayer.EvPlaybackRestart, 5);
+                (item.FileStart, item.VideoEnd) = ReadLoopData(p, item);
+            }
             return (item, "");
         }
         catch (Exception ex)
