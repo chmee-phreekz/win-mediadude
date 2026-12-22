@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.7
+**Version:** 0.8.8
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -62,7 +62,7 @@ Edit values directly in the table:
 | Level | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
 | Mute | Mutes the item's audio |
 
-Still images are shown for 10 seconds by default. Change **End** to set another duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
 
 ### Keyboard and USB presenter
 
@@ -85,7 +85,7 @@ Use the tabs above the media list to switch between outputs. All outputs keep pl
 
 ### Watch folder
 
-Open **Settings** and choose a folder under **Watch folder**. It takes effect immediately. **Off** turns it off and leaves the lists as they are.
+Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. The setting takes effect immediately. **Off** turns it off and leaves the lists as they are.
 
 | Folder content | Result |
 |---|---|

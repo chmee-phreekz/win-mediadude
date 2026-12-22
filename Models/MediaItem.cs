@@ -40,7 +40,7 @@ public sealed class MediaItem : INotifyPropertyChanged
     public void ApplyProbe(MediaItem fresh)
     {
         bool wholeFile = EndSec <= 0 || EndSec >= Duration - 0.001;
-        Duration = fresh.Duration;
+        if (!(IsImage && fresh.IsImage)) Duration = fresh.Duration;   // eingestellte Anzeigedauer behalten
         Fps = fresh.Fps;
         VideoCodec = fresh.VideoCodec;
         AudioCodec = fresh.AudioCodec;
@@ -68,6 +68,13 @@ public sealed class MediaItem : INotifyPropertyChanged
     private double _endSec;
     /// <summary>0 oder >= Duration bedeutet: bis zum Ende der Datei.</summary>
     public double EndSec { get => _endSec; set { _endSec = value; N(); } }
+
+    /// <summary>Endzeit aus der Tabelle. Bei Standbildern ist sie zugleich die Anzeigedauer und nach oben offen.</summary>
+    public void SetEnd(double sec)
+    {
+        if (IsImage) Duration = sec;
+        EndSec = sec >= Duration - 0.001 ? 0 : sec;
+    }
 
     private bool _muted;
     public bool Muted { get => _muted; set { _muted = value; N(); } }
