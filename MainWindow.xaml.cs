@@ -117,7 +117,7 @@ public sealed partial class MainWindow : Window
             _channels.Add(ch);
         }
 
-        LayoutUpdated += (_, _) => UpdateHosts();
+        Root.LayoutUpdated += (_, _) => UpdateHosts();
 
         if (_channels.Count == 0)
         {
@@ -127,8 +127,8 @@ public sealed partial class MainWindow : Window
         }
 
         foreach (var ch in _channels)
-            OutputBar.SelectorItems.Add(new SelectorBarItem { Text = ch.Title, Tag = ch });
-        OutputBar.SelectedItem = OutputBar.SelectorItems[0];   // löst OutputBar_SelectionChanged aus
+            OutputBar.Items.Add(new SelectorBarItem { Text = ch.Title, Tag = ch });
+        OutputBar.SelectedItem = OutputBar.Items[0];   // löst OutputBar_SelectionChanged aus
 
         StatusText.Text = $"Bereit · {_channels.Count} Output(s)";
         if (errors.Count > 0) StatusText.Text += " · Fehler: " + string.Join("; ", errors);
