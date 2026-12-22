@@ -64,6 +64,9 @@ internal sealed class AppSettings
     public bool ApiEnabled { get; set; } = true;
     public int ApiPort { get; set; } = 9300;
 
+    /// <summary>Sprache der Oberfläche: "en" (Standard) oder "de".</summary>
+    public string Language { get; set; } = "en";
+
     /// <summary>Ordner, der die Listen automatisch füllt; "" = aus.</summary>
     public string WatchFolder { get; set; } = "";
 

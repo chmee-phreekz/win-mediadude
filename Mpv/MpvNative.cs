@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MediaPlayerRegie.Helpers;
 
 namespace MediaPlayerRegie.Mpv;
 
@@ -42,14 +43,15 @@ internal static class MpvNative
         try
         {
             uint v = mpv_client_api_version();
-            message = $"libmpv geladen (Client-API {(v >> 16)}.{(v & 0xFFFF)})";
+            message = Loc.T($"libmpv loaded (client API {(v >> 16)}.{(v & 0xFFFF)})", $"libmpv geladen (Client-API {(v >> 16)}.{(v & 0xFFFF)})");
             return true;
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
-            message = "libmpv wurde nicht gefunden.\n\n" +
-                      "Bitte 'libmpv-2.dll' (64 Bit) in den Programmordner neben MediaPlayerRegie.exe legen " +
-                      "(oder vor dem Build in den Projektordner 'libmpv').\n\n" + ex.Message;
+            message = Loc.T("libmpv was not found.\n\nPlace 'libmpv-2.dll' (64-bit) next to MediaPlayerRegie.exe " +
+                            "(or in the project folder 'libmpv' before building).\n\n",
+                            "libmpv wurde nicht gefunden.\n\nBitte 'libmpv-2.dll' (64 Bit) in den Programmordner neben MediaPlayerRegie.exe legen " +
+                            "(oder vor dem Build in den Projektordner 'libmpv').\n\n") + ex.Message;
             return false;
         }
     }

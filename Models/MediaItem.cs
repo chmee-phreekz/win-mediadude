@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
+using MediaPlayerRegie.Helpers;
 
 namespace MediaPlayerRegie.Models;
 
@@ -95,13 +96,13 @@ public sealed class MediaItem : INotifyPropertyChanged
 
     [JsonIgnore] public string DurationText => Timecode.Format(Duration, FpsSafe);
 
-    [JsonIgnore] public string MuteText => !HasAudio ? "–" : (Muted ? "Mute" : "Ton");
+    [JsonIgnore] public string MuteText => !HasAudio ? "–" : (Muted ? "Mute" : Loc.T("Sound", "Ton"));
 
     [JsonIgnore] public string CodecText
     {
         get
         {
-            if (IsImage) return "Bild · " + VideoCodec;
+            if (IsImage) return Loc.T("Image · ", "Bild · ") + VideoCodec;
             string v = HasVideo ? VideoCodec : "–";
             string a = HasAudio ? AudioCodec : "–";
             return HasVideo ? $"{v} / {a}" : a;
@@ -113,8 +114,8 @@ public sealed class MediaItem : INotifyPropertyChanged
         : IsImage ? string.Format(CultureInfo.InvariantCulture, "{0}×{1}", Width, Height)
         : string.Format(CultureInfo.InvariantCulture, "{0}×{1} @ {2:0.##}", Width, Height, Fps);
 
-    [JsonIgnore] public string AudioText => HasAudio ? "Ja" : "Nein";
-    [JsonIgnore] public string ModeText => Mode == LoopMode.Loop ? "Loop" : "Einmal";
+    [JsonIgnore] public string AudioText => HasAudio ? Loc.T("Yes", "Ja") : Loc.T("No", "Nein");
+    [JsonIgnore] public string ModeText => Mode == LoopMode.Loop ? "Loop" : Loc.T("Once", "Einmal");
     [JsonIgnore] public string EndActionText =>
         Mode == LoopMode.Loop ? "–" : (EndAction == EndAction.Stop ? "Stop" : "Pause");
     [JsonIgnore] public string StartText => Timecode.Format(StartSec, FpsSafe);

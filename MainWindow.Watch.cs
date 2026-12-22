@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaPlayerRegie.Engine;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Models;
 using MediaPlayerRegie.Mpv;
 
@@ -28,7 +29,7 @@ public sealed partial class MainWindow
         {
             var scanner = new WatchFolderScanner(_settings.WatchFolder, IsMedia);
             var sync = new WatchFolderSync(_formerWatchFolders.Prepend(scanner.Root), MediaProbe.Probe);
-            sync.Message += m => StatusText.Text = "Watchfolder · " + m;
+            sync.Message += m => StatusText.Text = Loc.T("Watch folder · ", "Watchfolder · ") + m;
             _watchSync = sync;
             _watchCts = new CancellationTokenSource();
             _ = WatchLoop(scanner, sync, _watchCts.Token);
@@ -36,7 +37,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             AppPaths.Log("Watchfolder-Start: " + ex);
-            StatusText.Text = "Watchfolder: " + ex.Message;
+            StatusText.Text = Loc.T("Watch folder: ", "Watchfolder: ") + ex.Message;
         }
     }
 
@@ -47,8 +48,8 @@ public sealed partial class MainWindow
         if (!string.IsNullOrWhiteSpace(text))
         {
             try { folder = WatchFolderScanner.Normalize(text); }
-            catch (Exception ex) { return "Watchfolder nicht übernommen: " + ex.Message; }
-            if (!Path.IsPathFullyQualified(text.Trim())) return "Watchfolder nicht übernommen: vollständigen Pfad angeben.";
+            catch (Exception ex) { return Loc.T("Watch folder not applied: ", "Watchfolder nicht übernommen: ") + ex.Message; }
+            if (!Path.IsPathFullyQualified(text.Trim())) return Loc.T("Watch folder not applied: enter a full path.", "Watchfolder nicht übernommen: vollständigen Pfad angeben.");
         }
         if (folder.Equals(_settings.WatchFolder, StringComparison.OrdinalIgnoreCase)) return null;
 
@@ -78,13 +79,13 @@ public sealed partial class MainWindow
             {
                 var sources = await Task.Run(scanner.Scan);
                 if (ct.IsCancellationRequested) return;
-                if (sources == null) problem = "Ordner nicht erreichbar, Listen bleiben unverändert: " + scanner.Root;
+                if (sources == null) problem = Loc.T("Folder unavailable, lists stay unchanged: ", "Ordner nicht erreichbar, Listen bleiben unverändert: ") + scanner.Root;
                 else
                 {
                     foreach (var source in sources)
                     {
                         var ch = _channels.FirstOrDefault(c => c.Number == source.Output);
-                        if (ch == null) { problem = $"Display{source.Output} wird ignoriert, Output {source.Output} ist nicht aktiv."; continue; }
+                        if (ch == null) { problem = Loc.T($"Display{source.Output} is ignored because output {source.Output} is not enabled.", $"Display{source.Output} wird ignoriert, Output {source.Output} ist nicht aktiv."); continue; }
                         await sync.ApplyAsync(source, new WatchTarget(this, ch), ct);
                         if (ct.IsCancellationRequested) return;
                     }
@@ -93,7 +94,7 @@ public sealed partial class MainWindow
             catch (Exception ex) { problem = ex.Message; if (problem != lastProblem) AppPaths.Log("Watchfolder: " + ex); }
 
             if (problem != lastProblem && !_closed)
-                StatusText.Text = "Watchfolder · " + (problem == "" ? "wieder in Ordnung" : problem);
+                StatusText.Text = Loc.T("Watch folder · ", "Watchfolder · ") + (problem == "" ? Loc.T("working again", "wieder in Ordnung") : problem);
             lastProblem = problem;
 
             try { await Task.Delay(1000, ct); }

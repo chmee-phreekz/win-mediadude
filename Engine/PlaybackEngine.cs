@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Models;
 using MediaPlayerRegie.Mpv;
 using MediaPlayerRegie.Native;
@@ -208,7 +209,7 @@ internal sealed class PlaybackEngine : IDisposable
         else if (wasPending) _pendingTake = null;
         else return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
 
-        Failed?.Invoke($"Wiedergabe fehlgeschlagen: {name} ({MpvPlayer.ErrorString(error)})");
+        Failed?.Invoke(Loc.T($"Playback failed: {name} ({MpvPlayer.ErrorString(error)})", $"Wiedergabe fehlgeschlagen: {name} ({MpvPlayer.ErrorString(error)})"));
     }
 
     // ------------------------------------------------------------------ A/B-Roll
@@ -412,8 +413,8 @@ internal sealed class PlaybackEngine : IDisposable
     /// <summary>Erneut von vorn, sofern die Datei noch da ist; sonst bleibt das stehende Bild.</summary>
     private void Restart(MediaItem it)
     {
-        if (it.IsBusy) Failed?.Invoke("Datei wird gerade ersetzt: " + it.Name);
-        else if (!File.Exists(it.Path)) Failed?.Invoke("Datei nicht gefunden: " + it.Name);
+        if (it.IsBusy) Failed?.Invoke(Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name);
+        else if (!File.Exists(it.Path)) Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
         else Play(it);
     }
 
@@ -619,7 +620,7 @@ internal sealed class PlaybackEngine : IDisposable
                 if (it.IsBusy) return;                       // FileReplaced startet die neue Fassung
                 if (File.Exists(it.Path)) { Play(it); return; }
                 Stop();
-                Failed?.Invoke("Datei nicht gefunden: " + it.Name);
+                Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
                 return;
             }
             _out?.Command("seek", MpvPlayer.Num(it.StartSec), "absolute+exact");

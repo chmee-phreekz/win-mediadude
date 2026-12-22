@@ -1,4 +1,5 @@
 using System;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Native;
 
 namespace MediaPlayerRegie.Engine;
@@ -40,12 +41,12 @@ internal sealed class OutputWindow : IDisposable
             if (primary != null) { x = primary.X + primary.Width - (r.Right - r.Left) - 24 - off; y = primary.Y + 24 + off; }
 
             _handle = Win32.CreateWindowEx(Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE,
-                "Static", $"Output {number} (Testfenster)", style,
+                "Static", Loc.T($"Output {number} (test window)", $"Output {number} (Testfenster)"), style,
                 x, y, r.Right - r.Left, r.Bottom - r.Top, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         }
 
         if (_handle == IntPtr.Zero)
-            throw new InvalidOperationException("Ausgabefenster konnte nicht erstellt werden.");
+            throw new InvalidOperationException(Loc.T("The output window could not be created.", "Ausgabefenster konnte nicht erstellt werden."));
 
         uint childStyle = Win32.WS_CHILD | Win32.WS_VISIBLE | Win32.WS_CLIPCHILDREN | Win32.WS_CLIPSIBLINGS | Win32.SS_BLACKRECT;
         DeckA = Win32.CreateWindowEx(0, "Static", "", childStyle, 0, 0, w, h, _handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);

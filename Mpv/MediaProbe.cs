@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Models;
 
 namespace MediaPlayerRegie.Mpv;
@@ -52,7 +53,7 @@ internal static class MediaProbe
             p.Initialize();
 
             if (p.Command("loadfile", path, "replace") < 0)
-                return (null, "Datei konnte nicht geöffnet werden.");
+                return (null, Loc.T("The file could not be opened.", "Datei konnte nicht geöffnet werden."));
 
             bool loaded = false;
             var deadline = DateTime.UtcNow.AddSeconds(20);
@@ -62,7 +63,7 @@ internal static class MediaProbe
                 if (id == MpvPlayer.EvFileLoaded) { loaded = true; break; }
                 if (id == MpvPlayer.EvEndFile || id == MpvPlayer.EvShutdown) break;
             }
-            if (!loaded) return (null, "Datei konnte nicht gelesen werden (Format nicht unterstützt?).");
+            if (!loaded) return (null, Loc.T("The file could not be read (unsupported format?).", "Datei konnte nicht gelesen werden (Format nicht unterstützt?)."));
 
             double dur = p.GetDouble("duration") ?? 0;
 
@@ -114,10 +115,10 @@ internal static class MediaProbe
             }
             else if (dur <= 0.01)
             {
-                return (null, "Dauer konnte nicht ermittelt werden.");
+                return (null, Loc.T("The duration could not be determined.", "Dauer konnte nicht ermittelt werden."));
             }
 
-            if (!item.HasVideo && !item.HasAudio) return (null, "Weder Video- noch Audiospur gefunden.");
+            if (!item.HasVideo && !item.HasAudio) return (null, Loc.T("No video or audio track found.", "Weder Video- noch Audiospur gefunden."));
 
             item.EndSec = item.Duration;
             return (item, "");

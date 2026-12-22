@@ -1,4 +1,5 @@
 using System;
+using MediaPlayerRegie.Helpers;
 
 namespace MediaPlayerRegie.Native;
 
@@ -20,7 +21,7 @@ internal sealed class NativeHost : IDisposable
             0, 0, 16, 16, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
         if (_handle == IntPtr.Zero)
-            throw new InvalidOperationException("Natives Videofenster konnte nicht erstellt werden.");
+            throw new InvalidOperationException(Loc.T("The native video window could not be created.", "Natives Videofenster konnte nicht erstellt werden."));
 
         // über dem XAML-Inhalt halten
         Win32.SetWindowPos(_handle, IntPtr.Zero, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
