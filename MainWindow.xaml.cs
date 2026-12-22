@@ -520,11 +520,21 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var picker = new FolderPicker();
+                // Startet unter "Videos", danach merkt sich Windows den zuletzt gewählten Ordner. Die eigene Kennung
+                // trennt das vom Dialog "Medien hinzufügen".
+                var picker = new FolderPicker
+                {
+                    SuggestedStartLocation = PickerLocationId.VideosLibrary,
+                    SettingsIdentifier = "Watchfolder"
+                };
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
                 picker.FileTypeFilter.Add("*");
                 var folder = await picker.PickSingleFolderAsync();
-                if (folder != null) watchBox.Text = folder.Path;
+                if (folder == null) return;
+                // Die Videos-Bibliothek selbst hat keinen Pfad: dann den Ordner dahinter nehmen
+                if (!string.IsNullOrEmpty(folder.Path)) watchBox.Text = folder.Path;
+                else if (folder.IsEqual(KnownFolders.VideosLibrary))
+                    watchBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
             }
             catch (Exception ex) { AppPaths.Log("Ordnerauswahl: " + ex); }
         };

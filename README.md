@@ -85,7 +85,7 @@ Use the tabs above the media list to switch between outputs. All outputs keep pl
 
 ### Watch folder
 
-Open **Settings** and choose a folder under **Watch folder**. It takes effect immediately. **Off** turns it off and leaves the lists as they are.
+Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. The setting takes effect immediately. **Off** turns it off and leaves the lists as they are.
 
 | Folder content | Result |
 |---|---|
