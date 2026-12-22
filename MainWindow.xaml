@@ -100,7 +100,7 @@
                     </StackPanel>
 
                     <Button Grid.Column="12" Tag="{x:Bind}" Click="MuteCell_Click" HorizontalAlignment="Stretch"
-                            VerticalAlignment="Center" IsEnabled="{x:Bind HasAudio}"
+                            VerticalAlignment="Center" IsEnabled="{x:Bind HasAudio, Mode=OneWay}"
                             Background="{x:Bind h:UiConv.MuteBackground(Muted), Mode=OneWay}"
                             Content="{x:Bind MuteText, Mode=OneWay}"
                             ToolTipService.ToolTip="Audiospur dieses Mediums stummschalten"/>
@@ -354,6 +354,7 @@
                               ItemContainerStyle="{StaticResource RowContainerStyle}"
                               SelectionMode="Single" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                               SelectionChanged="MediaList_SelectionChanged"
+                              DragItemsStarting="MediaList_DragItemsStarting"
                               DragItemsCompleted="MediaList_DragItemsCompleted"/>
                 </Grid>
             </ScrollViewer>

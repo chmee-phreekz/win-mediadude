@@ -12,6 +12,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
 - **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
 - **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
+- **Watch folder**: files copied into a folder fill the media lists automatically
 - **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
 - **USB presenter support** for next and previous
 - **TCP API** for Bitfocus Companion and other controllers
@@ -72,7 +73,28 @@ The control window must have focus. Arrow keys keep their normal function while 
 
 Open **Einstellungen** (settings) to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
 
-Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart.
+Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart, except for the watch folder.
+
+### Watch folder
+
+Open **Einstellungen** (settings) and choose a folder under **Watchfolder**. It takes effect immediately. **Aus** (off) turns it off and leaves the lists as they are.
+
+| Folder content | Result |
+|---|---|
+| No `Display1` to `Display4` subfolders | Media files in the folder itself fill the list of output 1 |
+| At least one of `Display1` to `Display4` | `Display<n>` fills the list of output *n*; files in the main folder are ignored |
+
+`Display<n>` refers to the output number, not to the Windows display number. An output must be enabled in the settings for its folder to be used. Other subfolders are not read.
+
+- **Order:** new files are sorted in alphanumerically, so `2.mp4` comes before `10.mp4`. Items you have moved by hand stay where they are, and items from other folders remain in the list.
+- **Copying:** a file appears once it has been copied completely, usually after 2 to 3 seconds.
+- **Deleting:** the item disappears from the list. If it is playing, it continues from the open file and is removed when it is no longer on the output.
+- **Replacing** (same file name): the item keeps its settings. A running loop switches to the new version from its start as soon as copying is complete; a paused loop does so when you resume. An item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early.
+- **Unreadable files** are skipped and recorded in `error.log`. If a replacement is unreadable, the item turns red.
+- **Folder unavailable** (for example, a disconnected drive): the lists stay unchanged until it is back.
+- **Entfernen** (remove) only removes the item from the list. It returns if the file changes, is copied in again, or the app restarts.
+
+A renamed file counts as a new file and starts with default settings.
 
 ## TCP API
 
@@ -131,7 +153,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Outputs, hardware decoding and API settings |
+| `settings.json` | Outputs, hardware decoding, API and watch folder settings |
 | `playlist.json` | Media list of output 1 |
 | `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
 | `error.log` | Error messages |
@@ -141,8 +163,9 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | Path | Content |
 |---|---|
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
+| `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `Api/` | TCP server and `LIST` replies |
-| `Engine/` | Playback engine, output windows and output channels |
+| `Engine/` | Playback engine, output windows, output channels and watch folder |
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
@@ -152,13 +175,16 @@ WinUI 3 cannot embed native video windows. The preview and program monitors are 
 
 ## Testing status
 
-The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. When you first build and run it, check:
+The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. The watch folder's scanning and list updates have been tested on Linux with real files and libmpv, but not together with the user interface, the outputs or Windows file locking. When you first build and run it, check:
 
 - the complete build, including XAML
 - the position of the video monitors with display scaling and several displays
 - switching between items without flashes or black frames
 - stopping, pausing and looping at the configured start and end times
 - several outputs running at once, each with its own audio device
+- choosing a watch folder in the settings dialog
+- copying large files into the watch folder, and that they only appear when complete
+- deleting and replacing a file while it is playing, looping, paused, preloaded or shown in the preview
 
 ## License
 

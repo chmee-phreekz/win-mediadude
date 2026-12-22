@@ -64,6 +64,9 @@ internal sealed class AppSettings
     public bool ApiEnabled { get; set; } = true;
     public int ApiPort { get; set; } = 9300;
 
+    /// <summary>Ordner, der die Listen automatisch füllt; "" = aus.</summary>
+    public string WatchFolder { get; set; } = "";
+
     public static AppSettings Load()
     {
         try
