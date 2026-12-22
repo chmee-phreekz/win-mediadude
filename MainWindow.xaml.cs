@@ -133,6 +133,7 @@ public sealed partial class MainWindow : Window
         StatusText.Text = $"Bereit · {_channels.Count} Output(s)";
         if (errors.Count > 0) StatusText.Text += " · Fehler: " + string.Join("; ", errors);
         StartApi();
+        StartWatch();
     }
 
     private void OutputBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -343,6 +344,7 @@ public sealed partial class MainWindow : Window
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        StopWatch();
         try { _api?.Dispose(); } catch { }
         foreach (var ch in _channels)
         {
@@ -473,6 +475,41 @@ public sealed partial class MainWindow : Window
             panel.Children.Add(g);
         }
 
+        // Watchfolder: Pfad eintippen oder auswählen, leer = aus
+        var watchBox = new TextBox { Text = _settings.WatchFolder, Header = "Watchfolder", PlaceholderText = "Aus – kein Ordner gewählt" };
+        var watchPick = new Button { Content = "Auswählen …", VerticalAlignment = VerticalAlignment.Bottom };
+        var watchOff = new Button { Content = "Aus", VerticalAlignment = VerticalAlignment.Bottom };
+        watchPick.Click += async (_, _) =>
+        {
+            try
+            {
+                var picker = new FolderPicker();
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
+                picker.FileTypeFilter.Add("*");
+                var folder = await picker.PickSingleFolderAsync();
+                if (folder != null) watchBox.Text = folder.Path;
+            }
+            catch (Exception ex) { AppPaths.Log("Ordnerauswahl: " + ex); }
+        };
+        watchOff.Click += (_, _) => watchBox.Text = "";
+
+        var watchGrid = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 12, 0, 0) };
+        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        watchGrid.Children.Add(watchBox);
+        Grid.SetColumn(watchPick, 1);
+        watchGrid.Children.Add(watchPick);
+        Grid.SetColumn(watchOff, 2);
+        watchGrid.Children.Add(watchOff);
+        panel.Children.Add(watchGrid);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["MutedBrush"]
+        });
+
         var hwBox = new ComboBox { ItemsSource = hwChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "Hardware-Beschleunigung", Margin = new Thickness(0, 12, 0, 0) };
         hwBox.SelectedItem = hwChoices.FirstOrDefault(c => c.Value == _settings.HwDec) ?? hwChoices[0];
         var apiSwitch = new ToggleSwitch { Header = "TCP-API für Companion", IsOn = _settings.ApiEnabled, OnContent = "An", OffContent = "Aus" };
@@ -483,7 +520,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(portBox);
         panel.Children.Add(new TextBlock
         {
-            Text = "Änderungen werden nach einem Neustart der Anwendung wirksam.",
+            Text = "Der Watchfolder gilt sofort, alle anderen Änderungen nach einem Neustart der Anwendung.",
             Foreground = (Brush)Application.Current.Resources["MutedBrush"],
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0)
@@ -517,8 +554,9 @@ public sealed partial class MainWindow : Window
             _settings.HwDec = (hwBox.SelectedItem as Choice)?.Value ?? "auto-safe";
             _settings.ApiEnabled = apiSwitch.IsOn;
             if (!double.IsNaN(portBox.Value)) _settings.ApiPort = (int)Math.Clamp(portBox.Value, 1024, 65535);
+            var watchError = ApplyWatchFolder(watchBox.Text);
             _settings.Save();
-            StatusText.Text = "Einstellungen gespeichert – Neustart erforderlich.";
+            StatusText.Text = watchError ?? "Einstellungen gespeichert – außer dem Watchfolder erst nach einem Neustart wirksam.";
         }
     }
 
@@ -574,8 +612,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ImportPaths(List<string> paths)
     {
-        var wanted = paths.Where(p => !string.IsNullOrEmpty(p) &&
-                                      MediaExt.Contains(Path.GetExtension(p).ToLowerInvariant())).ToList();
+        var wanted = paths.Where(p => !string.IsNullOrEmpty(p) && IsMedia(p)).ToList();
         if (wanted.Count == 0) { StatusText.Text = "Keine unterstützten Dateien."; return; }
 
         var target = Ctx;               // Ziel-Output beim Start festhalten (Tabwechsel während des Einlesens)
@@ -610,14 +647,20 @@ public sealed partial class MainWindow : Window
         ResetCueSlider(it);
     }
 
-    private void MediaList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) =>
+    private void MediaList_DragItemsStarting(object sender, DragItemsStartingEventArgs e) => _listDragging = true;
+
+    private void MediaList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        _listDragging = false;
         SavePlaylist();
+    }
 
     private void Remove_Click(object sender, RoutedEventArgs e)
     {
         var it = Selected;
         if (it == null) return;
         if (_engine?.Current == it) _engine.Stop();
+        _watchSync?.Ignore(it);
         _items.Remove(it);
         SavePlaylist();
         StatusText.Text = $"{_items.Count} Medien";
@@ -659,6 +702,7 @@ public sealed partial class MainWindow : Window
         if (_engine == null) return;
         if (select && !ReferenceEquals(Selected, it)) Select(it);   // lädt Preview und Standby-Deck vor
         if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = "Datei nicht gefunden: " + it.Name; return; }
+        if (it.IsBusy) { StatusText.Text = "Datei wird gerade ersetzt: " + it.Name; return; }
         it.IsMissing = false;
         if (!_engine.Play(it)) { StatusText.Text = "Abspielen fehlgeschlagen: " + it.Name; return; }
 
@@ -688,9 +732,9 @@ public sealed partial class MainWindow : Window
         int idx = _items.IndexOf(baseItem);
         if (idx < 0) idx = Math.Max(0, Selected != null ? _items.IndexOf(Selected) : 0);
         int target = idx + delta;
-        while (target >= 0 && target < _items.Count && !File.Exists(_items[target].Path))
+        while (target >= 0 && target < _items.Count && (_items[target].IsBusy || !File.Exists(_items[target].Path)))
         {
-            _items[target].IsMissing = true;
+            if (!_items[target].IsBusy) _items[target].IsMissing = true;
             target += delta;
         }
         if (target < 0 || target >= _items.Count)

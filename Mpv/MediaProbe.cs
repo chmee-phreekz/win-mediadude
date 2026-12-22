@@ -33,6 +33,10 @@ internal static class MediaProbe
     {
         try
         {
+            // vor dem Öffnen merken: ändert sich die Datei währenddessen, fällt es beim nächsten Vergleich auf
+            var info = new System.IO.FileInfo(path);
+            var stamp = info.Exists ? new FileStamp(info.Length, info.LastWriteTimeUtc) : null;
+
             using var p = new MpvPlayer();
             p.SetOption("config", "no");
             p.SetOption("terminal", "no");
@@ -62,7 +66,7 @@ internal static class MediaProbe
 
             double dur = p.GetDouble("duration") ?? 0;
 
-            var item = new MediaItem { Path = path, Duration = dur };
+            var item = new MediaItem { Path = path, Duration = dur, Stamp = stamp };
             bool stillImage = false;
             int n = (int)(p.GetDouble("track-list/count") ?? 0);
             bool gotVideo = false, gotAudio = false;

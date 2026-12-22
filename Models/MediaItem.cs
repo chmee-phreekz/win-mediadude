@@ -9,6 +9,9 @@ public enum LoopMode { Loop, Once }
 public enum EndAction { Stop, Pause }
 public enum PlayState { None, Playing, Paused, Held }
 
+/// <summary>Erkennungsmerkmal einer Dateifassung; ändert es sich, wurde die Datei ersetzt.</summary>
+public sealed record FileStamp(long Size, DateTime ModifiedUtc);
+
 /// <summary>Ein Eintrag in der Medienliste inkl. Probe-Ergebnis und Cue-Einstellungen.</summary>
 public sealed class MediaItem : INotifyPropertyChanged
 {
@@ -29,6 +32,27 @@ public sealed class MediaItem : INotifyPropertyChanged
     public bool HasAudio { get; set; }
     /// <summary>Standbild (JPG/PNG ...): "Duration" ist die Anzeigedauer und frei einstellbar.</summary>
     public bool IsImage { get; set; }
+    /// <summary>Fassung der Datei beim Einlesen; null in Listen älterer Versionen.</summary>
+    public FileStamp? Stamp { get; set; }
+
+    /// <summary>Übernimmt die Daten einer ersetzten Datei; die Cue-Einstellungen bleiben, soweit sie noch passen.</summary>
+    public void ApplyProbe(MediaItem fresh)
+    {
+        bool wholeFile = EndSec <= 0 || EndSec >= Duration - 0.001;
+        Duration = fresh.Duration;
+        Fps = fresh.Fps;
+        VideoCodec = fresh.VideoCodec;
+        AudioCodec = fresh.AudioCodec;
+        Width = fresh.Width;
+        Height = fresh.Height;
+        HasVideo = fresh.HasVideo;
+        HasAudio = fresh.HasAudio;
+        IsImage = fresh.IsImage;
+        Stamp = fresh.Stamp;
+        if (wholeFile || _endSec > Duration) _endSec = Duration;
+        if (_startSec >= EndEff) _startSec = 0;
+        N();
+    }
 
     // ---------- Cue-Einstellungen (persistiert) ----------
     private LoopMode _mode = LoopMode.Once;
@@ -55,7 +79,10 @@ public sealed class MediaItem : INotifyPropertyChanged
     [JsonIgnore] public PlayState State { get => _state; set { _state = value; N(); } }
 
     private bool _missing;
-    [JsonIgnore] public bool IsMissing { get => _missing; set { _missing = value; N(); } }
+    [JsonIgnore] public bool IsMissing { get => _missing; set { if (_missing == value) return; _missing = value; N(); } }
+
+    /// <summary>Die Datei wird gerade überschrieben (Watchfolder) und ist noch nicht vollständig.</summary>
+    [JsonIgnore] public bool IsBusy { get; set; }
 
     // ---------- Abgeleitet ----------
     [JsonIgnore] public double FpsSafe => Fps > 0 ? Fps : 25;
