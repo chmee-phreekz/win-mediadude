@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# IDE / user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# libmpv is supplied separately (see README)
+libmpv/*.dll
+
+# OS
+Thumbs.db
+.DS_Store

@@ -1,0 +1,659 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using MediaPlayerRegie.Models;
+using MediaPlayerRegie.Mpv;
+using MediaPlayerRegie.Native;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+
+namespace MediaPlayerRegie.Engine;
+
+/// <summary>
+/// Steuert zwei mpv-Instanzen:
+///  - "Ausgabe": Vollbild auf dem Ausgabe-Display, mit Ton, Hardware-Dekodierung.
+///  - "Vorschau": stumm im kleinen Fenster der Bedienoberfläche, per Geschwindigkeitskorrektur zur Ausgabe synchron gehalten.
+/// Alles läuft auf dem UI-Thread; ein Timer (40 ms) pollt Position/Ende.
+/// </summary>
+internal sealed class PlaybackEngine : IDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly OutputConfig _cfg;
+    private readonly int _number;
+    private OutputWindow? _form;
+    private ScreenInfo? _screen;
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private MpvPlayer? _out;    // Player des aktiven (vorderen) Decks
+    private MpvPlayer? _prev;   // Program-Monitor (stumme Spiegelung der Ausgabe)
+    private MpvPlayer? _cue;    // Preview-Monitor (gewähltes Medium, zum Einrichten von Start/Ende)
+    private readonly DispatcherTimer _timer;
+
+    private bool _useVolumeGain = true;
+    private Deck[] _decks = Array.Empty<Deck>();
+    private Deck? _live;
+    private Deck? _pendingTake;
+    private DateTime _lastEnd = DateTime.MinValue;
+    private DateTime _lastSync = DateTime.MinValue;
+    private double _prevSpeed = 1.0;
+    private readonly Stopwatch _imgSw = new();   // Zeitablauf für Standbilder
+    private double _imgBase;
+
+    /// <summary>Ein Ausgabe-Deck: eigener mpv-Player + eigenes Panel im Ausgabefenster.</summary>
+    private sealed class Deck
+    {
+        public int Index;
+        public MpvPlayer Player = null!;
+        public MediaItem? Item;
+        public string? Key;
+        public bool Loaded;
+        public DateTime LoadedAt = DateTime.MinValue;
+    }
+
+    private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
+
+    private static string KeyOf(MediaItem it) =>
+        FormattableString.Invariant($"{it.Path}|{it.StartSec:F4}|{it.EndEff:F4}|{(int)it.Mode}|{it.IsImage}");
+
+    public MediaItem? Current { get; private set; }
+    public PlayState State { get; private set; } = PlayState.None;
+    public double PositionSec { get; private set; }
+    public bool OutputVisible => _form is { Visible: true };
+
+    // Preview (Cue)
+    public MediaItem? CueItem { get; private set; }
+    public double CuePositionSec { get; private set; }
+    public bool CuePlaying { get; private set; }
+
+    public event Action? Ticked;
+    public event Action? StateChanged;
+    public event Action<string>? Failed;
+
+    public PlaybackEngine(AppSettings settings, OutputConfig cfg, int outputNumber, IntPtr programMonitorHandle, IntPtr cueHandle)
+    {
+        _settings = settings;
+        _cfg = cfg;
+        _number = outputNumber;
+
+        _screen = ResolveScreen(cfg.Screen, outputNumber);
+        _form = new OutputWindow(_screen, outputNumber);
+        var handleA = _form.DeckA;
+        var handleB = _form.DeckB;
+
+        _decks = new[] { MakeDeck(0, handleA), MakeDeck(1, handleB) };
+        _live = _decks[0];
+        _out = _live.Player;
+        _form.ShowDeck(0);
+
+        _prev = CreatePlayer(programMonitorHandle, withAudio: false);
+        _cue = CreatePlayer(cueHandle, withAudio: false);
+        _prev.FileLoaded += () => { if (Current != null && _prev != null) ApplyLoop(_prev, Current); };
+
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _timer.Tick += (_, _) => OnTick();
+        _timer.Start();
+    }
+
+    // ------------------------------------------------------------------ Screens
+
+    /// <summary>null = Testfenster.</summary>
+    /// <summary>Display 1 = Hauptdisplay mit der App-Oberfläche; Outputs laufen auf den übrigen Displays.</summary>
+    public static ScreenInfo? ResolveScreen(string setting, int outputNumber = 1)
+    {
+        var screens = Win32.GetScreens();
+        if (setting == "WINDOW") return null;
+        if (!string.IsNullOrEmpty(setting))
+        {
+            var m = screens.FirstOrDefault(s => s.DeviceName == setting);
+            if (m != null) return m;
+        }
+        // automatisch: Output n bekommt das n-te Display neben dem Hauptdisplay (sonst Testfenster)
+        var others = screens.Where(s => !s.IsPrimary).OrderBy(s => s.DeviceName, StringComparer.OrdinalIgnoreCase).ToList();
+        return outputNumber >= 1 && outputNumber <= others.Count ? others[outputNumber - 1] : null;
+    }
+
+    // ------------------------------------------------------------------ Player-Erzeugung
+
+    private MpvPlayer CreatePlayer(IntPtr wid, bool withAudio)
+    {
+        var p = new MpvPlayer();
+        p.SetOption("wid", wid.ToInt64().ToString(CultureInfo.InvariantCulture));
+
+        // Neutral & ohne Einblendungen
+        p.SetOption("config", "no");
+        p.SetOption("terminal", "no");
+        p.SetOption("load-scripts", "no");
+        p.SetOption("ytdl", "no");
+        p.SetOption("osc", "no");
+        p.SetOption("osd-level", "0");
+        p.SetOption("osd-bar", "no");
+        p.SetOption("input-default-bindings", "no");
+        p.SetOption("input-vo-keyboard", "no");
+        p.SetOption("input-cursor", "no");
+        p.SetOption("cursor-autohide", "always");
+        p.SetOption("sid", "no");
+        p.SetOption("sub-auto", "no");
+        p.SetOption("audio-display", "no");
+        p.SetOption("msg-level", "all=warn");
+
+        // Schwarzes Bild im Leerlauf, Standbild am Ende
+        p.SetOption("idle", "yes");
+        p.SetOption("force-window", "yes");
+        p.SetOption("keep-open", "yes");
+        p.SetOption("keep-open-pause", "yes");
+        p.SetOption("image-display-duration", "inf"); // Standbilder bleiben stehen; Dauer steuert die App
+        p.SetOption("background-color", "#000000");
+        p.SetOption("background", "#000000"); // ältere mpv-Versionen
+
+        // Seitenverhältnis immer korrekt (Letterbox/Pillarbox), keine Verzerrung
+        p.SetOption("keepaspect", "yes");
+        p.SetOption("panscan", "0");
+        p.SetOption("video-unscaled", "no");
+
+        // Hardware-Beschleunigung, framegenaues Seeken
+        p.SetOption("vo", "gpu");
+        p.SetOption("hwdec", string.IsNullOrWhiteSpace(_settings.HwDec) ? "auto-safe" : _settings.HwDec);
+        p.SetOption("hr-seek", "yes");
+        p.SetOption("volume", "100");
+
+        if (!withAudio)
+        {
+            p.SetOption("ao", "null");
+            p.SetOption("aid", "no");
+            p.SetOption("mute", "yes");
+        }
+        else
+        {
+            p.SetOption("audio-client-name", "MediaPlayerRegie");
+            if (!string.IsNullOrWhiteSpace(_cfg.AudioDevice))
+                p.SetOption("audio-device", _cfg.AudioDevice); // z. B. HDMI-Endpunkt dieses Displays
+        }
+
+        p.Initialize();
+        return p;
+    }
+
+    private Deck MakeDeck(int index, IntPtr handle)
+    {
+        var d = new Deck { Index = index, Player = CreatePlayer(handle, withAudio: true) };
+        d.Player.FileLoaded += () => OnDeckLoaded(d);
+        d.Player.FileEnded += (reason, error) => OnDeckFileEnded(d, reason, error);
+        return d;
+    }
+
+    private void OnDeckLoaded(Deck d)
+    {
+        d.Loaded = true;
+        d.LoadedAt = DateTime.UtcNow;
+        if (d.Item != null) ApplyLoop(d.Player, d.Item); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
+        if (ReferenceEquals(_pendingTake, d)) CompleteTake(d);
+    }
+
+    private void OnDeckFileEnded(Deck d, int reason, int error)
+    {
+        if (reason != 4) return; // 4 = Fehler beim Öffnen/Dekodieren
+        string name = d.Item?.Name ?? "";
+        bool wasLive = ReferenceEquals(d, _live) && Current != null;
+        bool wasPending = ReferenceEquals(d, _pendingTake);
+
+        d.Item = null; d.Key = null; d.Loaded = false;
+
+        if (wasLive) Stop();
+        else if (wasPending) _pendingTake = null;
+        else return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
+
+        Failed?.Invoke($"Wiedergabe fehlgeschlagen: {name} ({MpvPlayer.ErrorString(error)})");
+    }
+
+    // ------------------------------------------------------------------ A/B-Roll
+
+    /// <summary>
+    /// Lädt das Medium im Standby-Deck pausiert am Startframe vor (null = Standby leeren).
+    /// Der spätere Start ist dann nur noch Entpausieren + Umschalten.
+    /// </summary>
+    public void Preroll(MediaItem? it)
+    {
+        var sb = Standby;
+        if (sb == null || _pendingTake != null) return;
+
+        if (it == null || ReferenceEquals(it, Current) || !File.Exists(it.Path))
+        {
+            ClearDeck(sb);
+            return;
+        }
+        if (ReferenceEquals(sb.Item, it) && sb.Key == KeyOf(it)) return; // bereits bereit
+
+        LoadDeck(sb, it, paused: true);
+    }
+
+    private static void ClearDeck(Deck d)
+    {
+        if (d.Item == null) return;
+        d.Player.Command("stop");
+        d.Item = null; d.Key = null; d.Loaded = false;
+    }
+
+    private void LoadDeck(Deck d, MediaItem it, bool paused)
+    {
+        d.Player.DrainEvents();
+        d.Item = it;
+        d.Key = KeyOf(it);
+        d.Loaded = false;
+        Configure(d.Player, it, withAudio: true, paused);
+    }
+
+    /// <summary>Schaltet das Standby-Deck auf Sendung: Entpausieren, nach vorn, altes Deck leeren.</summary>
+    private void CompleteTake(Deck d)
+    {
+        _pendingTake = null;
+        var item = d.Item;
+        if (item == null) return;
+
+        var old = _live;
+        var pl = d.Player;
+
+        // Pegel/Mute/Loop könnten sich seit dem Vorladen geändert haben
+        if (!item.IsImage)
+        {
+            ApplyVolume(pl, item.VolumeDb);
+            pl.SetProperty("mute", item.Muted ? "yes" : "no");
+        }
+        ApplyLoop(pl, item);
+        pl.SetProperty("pause", "no");
+        _form?.ShowDeck(d.Index);
+        d.LoadedAt = DateTime.UtcNow;
+
+        if (Current != null && !ReferenceEquals(Current, item)) Current.State = PlayState.None;
+        _live = d;
+        _out = pl;
+        Current = item;
+        PositionSec = item.StartSec;
+        _lastEnd = DateTime.MinValue;
+        _prevSpeed = 1.0;
+        _imgBase = item.StartSec;
+        _imgSw.Restart();
+
+        if (_prev != null)
+        {
+            _prev.DrainEvents();
+            Configure(_prev, item, withAudio: false, paused: false);
+        }
+
+        if (old != null && !ReferenceEquals(old, d))
+        {
+            old.Player.Command("stop"); // altes Deck wird schwarz und ist wieder Standby
+            old.Item = null; old.Key = null; old.Loaded = false;
+        }
+
+        SetState(PlayState.Playing);
+    }
+
+    // ------------------------------------------------------------------ Steuerung
+
+    /// <summary>Spielt das Medium über das Standby-Deck ab (vorgeladen = sofort, sonst nach dem Laden).</summary>
+    public bool Play(MediaItem item)
+    {
+        var sb = Standby;
+        if (sb == null || _prev == null) return false;
+
+        sb.Player.DrainEvents();
+        if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item)))
+            LoadDeck(sb, item, paused: true);
+
+        _pendingTake = sb;
+        if (sb.Loaded) CompleteTake(sb);
+        return true;
+    }
+
+    private void Configure(MpvPlayer p, MediaItem it, bool withAudio, bool paused)
+    {
+        p.SetProperty("pause", paused ? "yes" : "no");
+        p.SetProperty("speed", "1");
+        bool img = it.IsImage;
+        p.SetProperty("start", !img && it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
+
+        bool trimmedEnd = !img && it.EndEff < it.Duration - 0.5 / it.FpsSafe;
+        // Im Loop übernimmt der A-B-Loop das Ende (sonst würde mpv an der Endzeit nicht zurückspringen).
+        bool loop = !img && it.Mode == LoopMode.Loop;
+        p.SetProperty("end", trimmedEnd && !loop ? MpvPlayer.Num(it.EndEff) : "none");
+        ApplyLoop(p, it);
+        if (withAudio && !img)
+        {
+            ApplyVolume(p, it.VolumeDb);
+            p.SetProperty("mute", it.Muted ? "yes" : "no");
+        }
+
+        p.Command("loadfile", it.Path, "replace");
+    }
+
+    /// <summary>
+    /// Loop innerhalb von Start..Ende: A-B-Loop (A = Start, B = Ende bzw. Dateiende) plus loop-file als Rückfall.
+    /// </summary>
+    private static void ApplyLoop(MpvPlayer p, MediaItem it)
+    {
+        bool loop = !it.IsImage && it.Mode == LoopMode.Loop;
+        bool trimmedEnd = it.EndEff < it.Duration - 0.5 / it.FpsSafe;
+
+        if (loop && (trimmedEnd || it.StartSec > 0.0005))
+        {
+            p.SetProperty("ab-loop-a", MpvPlayer.Num(it.StartSec));
+            p.SetProperty("ab-loop-b", trimmedEnd ? MpvPlayer.Num(it.EndEff) : "no");
+        }
+        else
+        {
+            p.SetProperty("ab-loop-a", "no");
+            p.SetProperty("ab-loop-b", "no");
+        }
+        p.SetProperty("loop-file", loop ? "inf" : "no");
+    }
+
+    private void ApplyVolume(MpvPlayer p, double db)
+    {
+        string v = MpvPlayer.Num(db);
+        if (_useVolumeGain && p.SetProperty("volume-gain", v)) return;
+
+        // Fallback für ältere mpv-Versionen ohne volume-gain
+        _useVolumeGain = false;
+        p.SetProperty("af", Math.Abs(db) < 0.01 ? "" : $"lavfi=[volume={v}dB]");
+    }
+
+    /// <summary>Pegel sofort ändern, wenn das Medium gerade läuft.</summary>
+    public void ApplyVolumeLive(MediaItem item)
+    {
+        if (_out != null && ReferenceEquals(Current, item)) ApplyVolume(_out, item.VolumeDb);
+    }
+
+    /// <summary>Mute sofort ändern, wenn das Medium gerade läuft.</summary>
+    public void ApplyMuteLive(MediaItem item)
+    {
+        if (_out != null && ReferenceEquals(Current, item)) _out.SetProperty("mute", item.Muted ? "yes" : "no");
+    }
+
+    /// <summary>Loop-Modus sofort ändern, wenn das Medium gerade läuft.</summary>
+    public void ApplyLoopLive(MediaItem item)
+    {
+        if (!ReferenceEquals(Current, item) || item.IsImage) return;
+        if (_out != null) ApplyLoop(_out, item);
+        if (_prev != null) ApplyLoop(_prev, item);
+    }
+
+    public void TogglePause()
+    {
+        if (Current == null) return;
+        switch (State)
+        {
+            case PlayState.Playing:
+                _imgBase += _imgSw.Elapsed.TotalSeconds;
+                _imgSw.Reset();
+                SetBoth("pause", "yes");
+                SetState(PlayState.Paused);
+                break;
+            case PlayState.Paused:
+                _imgSw.Start();
+                SetBoth("pause", "no");
+                SetState(PlayState.Playing);
+                break;
+            case PlayState.Held:
+                Play(Current); // am Ende im Standbild: erneut von vorn
+                break;
+        }
+    }
+
+    public void Stop()
+    {
+        _pendingTake = null;
+        _out?.Command("stop");
+        if (_live != null) { _live.Item = null; _live.Key = null; _live.Loaded = false; }
+        _prev?.Command("stop");
+        _imgSw.Reset();
+        _imgBase = 0;
+        if (Current != null) Current.State = PlayState.None;
+        Current = null;
+        State = PlayState.None;
+        PositionSec = 0;
+        StateChanged?.Invoke();
+        Ticked?.Invoke();
+    }
+
+    public void ToggleOutput()
+    {
+        if (_form == null) return;
+        if (_form.Visible) _form.Hide();
+        else _form.Show();
+    }
+
+    private void SetBoth(string name, string value)
+    {
+        _out?.SetProperty(name, value);
+        _prev?.SetProperty(name, value);
+    }
+
+    private void SetState(PlayState s)
+    {
+        State = s;
+        if (Current != null) Current.State = s;
+        StateChanged?.Invoke();
+    }
+
+    // ------------------------------------------------------------------ Preview (Cue)
+
+    /// <summary>Lädt das Medium pausiert am Startpunkt in den Preview-Monitor (null = leeren).</summary>
+    public void LoadCue(MediaItem? it)
+    {
+        var c = _cue;
+        if (c == null) return;
+
+        if (it == null || !File.Exists(it.Path))
+        {
+            CueItem = null;
+            CuePositionSec = 0;
+            CuePlaying = false;
+            c.Command("stop");
+            return;
+        }
+
+        CueItem = it;
+        CuePositionSec = it.StartSec;
+        CuePlaying = false;
+        c.SetProperty("pause", "yes");
+        c.SetProperty("speed", "1");
+        c.SetProperty("loop-file", "no");
+        c.SetProperty("end", "none");
+        c.SetProperty("start", it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
+        c.Command("loadfile", it.Path, "replace");
+    }
+
+    public void CueTogglePlay()
+    {
+        var c = _cue;
+        if (c == null || CueItem == null) return;
+        bool paused = c.GetBool("pause") != false;
+        if (paused)
+        {
+            if (c.GetBool("eof-reached") == true)
+                c.Command("seek", MpvPlayer.Num(CueItem.StartSec), "absolute+exact");
+            c.SetProperty("pause", "no");
+        }
+        else
+        {
+            c.SetProperty("pause", "yes");
+        }
+    }
+
+    public void CueSeek(double seconds)
+    {
+        if (_cue == null || CueItem == null) return;
+        _cue.Command("seek", MpvPlayer.Num(Math.Max(0, seconds)), "absolute+exact");
+    }
+
+    public void CueStep(bool forward)
+    {
+        if (_cue == null || CueItem == null) return;
+        _cue.SetProperty("pause", "yes");
+        _cue.Command(forward ? "frame-step" : "frame-back-step");
+    }
+
+    // ------------------------------------------------------------------ Timer
+
+    private void OnTick()
+    {
+        if (_prev == null || _live == null) return;
+
+        foreach (var d in _decks) d.Player.DrainEvents();   // kann CompleteTake auslösen
+        _prev.DrainEvents();
+
+        var o = _out; var p = _prev; var live = _live;
+        if (o == null || live == null) return;
+
+        var c = _cue;
+        if (c != null)
+        {
+            c.DrainEvents();
+            if (CueItem != null)
+            {
+                double? cp = c.GetDouble("time-pos");
+                if (cp.HasValue) CuePositionSec = cp.Value;
+                CuePlaying = c.GetBool("pause") == false && c.GetBool("eof-reached") != true;
+            }
+        }
+
+        if (Current is { IsImage: true } image)
+        {
+            PositionSec = Math.Min(_imgBase + _imgSw.Elapsed.TotalSeconds, image.EndEff);
+            if (State == PlayState.Playing && PositionSec >= image.EndEff - 0.001)
+                HandleEnd(false);
+        }
+        else if (Current != null)
+        {
+            double? pos = o.GetDouble("time-pos");
+            if (pos.HasValue) PositionSec = pos.Value;
+
+            if (State == PlayState.Playing && live.Loaded &&
+                (DateTime.UtcNow - live.LoadedAt).TotalMilliseconds > 400 &&
+                (DateTime.UtcNow - _lastEnd).TotalMilliseconds > 500)
+            {
+                bool eof = o.GetBool("eof-reached") == true;
+                bool idle = o.GetBool("idle-active") == true;
+                if (eof || idle)
+                {
+                    _lastEnd = DateTime.UtcNow;
+                    HandleEnd(idle);
+                }
+            }
+
+            SyncPreview(pos);
+        }
+
+        Ticked?.Invoke();
+    }
+
+    private void HandleEnd(bool idle)
+    {
+        var it = Current;
+        if (it == null) return;
+
+        if (it.IsImage)
+        {
+            if (it.Mode == LoopMode.Loop) { _imgBase = it.StartSec; _imgSw.Restart(); }
+            else if (it.EndAction == EndAction.Stop) Stop();
+            else { _imgSw.Reset(); _imgBase = it.EndEff; SetState(PlayState.Held); }
+            return;
+        }
+
+        if (it.Mode == LoopMode.Loop)
+        {
+            // Normalerweise loopt mpv selbst (loop-file=inf). Das hier ist nur das Sicherheitsnetz.
+            if (idle) { Play(it); return; }
+            _out?.Command("seek", MpvPlayer.Num(it.StartSec), "absolute+exact");
+            SetBoth("pause", "no");
+            return;
+        }
+
+        if (it.EndAction == EndAction.Stop)
+        {
+            Stop(); // Ausgabe wird schwarz
+        }
+        else
+        {
+            SetBoth("pause", "yes"); // Standbild des letzten Frames
+            SetState(PlayState.Held);
+        }
+    }
+
+    // ------------------------------------------------------------------ Vorschau-Synchronisation
+
+    private void SyncPreview(double? outPos)
+    {
+        var p = _prev;
+        if (p == null || !outPos.HasValue) return;
+        if ((DateTime.UtcNow - _lastSync).TotalMilliseconds < 100) return;
+        _lastSync = DateTime.UtcNow;
+
+        double? pp = p.GetDouble("time-pos");
+        if (!pp.HasValue) return;
+
+        double diff = outPos.Value - pp.Value;
+
+        if (State != PlayState.Playing)
+        {
+            if (Math.Abs(diff) > 0.02)
+                p.Command("seek", MpvPlayer.Num(outPos.Value), "absolute+exact");
+            SetPrevSpeed(1.0);
+            return;
+        }
+
+        if (Math.Abs(diff) > 0.6)
+        {
+            p.Command("seek", MpvPlayer.Num(outPos.Value), "absolute+exact");
+            SetPrevSpeed(1.0);
+        }
+        else if (Math.Abs(diff) > 0.04)
+        {
+            SetPrevSpeed(1.0 + Math.Clamp(diff * 0.5, -0.1, 0.1));
+        }
+        else
+        {
+            SetPrevSpeed(1.0);
+        }
+    }
+
+    private void SetPrevSpeed(double speed)
+    {
+        if (Math.Abs(speed - _prevSpeed) < 0.002) return;
+        _prevSpeed = speed;
+        _prev?.SetProperty("speed", MpvPlayer.Num(speed));
+    }
+
+    // ------------------------------------------------------------------ Aufräumen
+
+    public void Dispose()
+    {
+        _timer.Stop();
+        if (Current != null) Current.State = PlayState.None;
+        Current = null;
+        State = PlayState.None;
+
+        var decks = _decks; var p = _prev; var c = _cue; var f = _form; var dq = _dispatcher;
+        _decks = Array.Empty<Deck>(); _live = null; _pendingTake = null;
+        _out = null; _prev = null; _cue = null; _form = null;
+        CueItem = null;
+
+        // mpv-Fenster werden in eigenen Threads erzeugt; das Zerstören vom UI-Thread aus kann bei
+        // eingebetteten Fenstern (wid) blockieren. Daher im Hintergrund, und das Formular erst danach schließen.
+        Task.Run(() =>
+        {
+            foreach (var d in decks)
+            {
+                try { d.Player.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose deck: " + ex); }
+            }
+            try { p?.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose prev: " + ex); }
+            try { c?.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose cue: " + ex); }
+        }).ContinueWith(_ =>
+        {
+            // Ausgabefenster gehört dem UI-Thread: dort zerstören, nachdem mpv fertig ist
+            if (f != null) dq?.TryEnqueue(() => { try { f.Dispose(); } catch (Exception ex) { AppPaths.Log("Dispose output: " + ex); } });
+        });
+    }
+}
