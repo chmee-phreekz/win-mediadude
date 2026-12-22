@@ -1,32 +1,148 @@
-# Media Player Regie (WinUI 3)
+# Media Player Regie
 
-Windows-Mediaplayer für den Regie-Betrieb: Medienliste, Vorschau, Ausgabe auf zweitem Display, libmpv (hardwarebeschleunigt).
+A Windows media player for live show control. It plays videos, audio files and still images from a media list to one or more fullscreen displays, while the operator keeps a separate control window with preview and program monitors.
 
-## Bauen
-- Visual Studio 2022 mit Workload „.NET-Desktopentwicklung“ und „Windows App SDK C#“ (oder .NET 8 SDK + Windows 10 SDK 19041).
-- `libmpv-2.dll` (64 Bit) in den Ordner `libmpv\` legen – sie wird neben die EXE kopiert.
-- `dotnet build -c Release -p:Platform=x64` oder in Visual Studio Plattform **x64** wählen.
-- Unpackaged + self-contained: kein MSIX, keine installierte Runtime nötig. Bei Paketkonflikten die Versionen von `Microsoft.WindowsAppSDK` / `Microsoft.Windows.SDK.BuildTools` in der .csproj anpassen.
+Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-## Bedienung
-- Dateien/Ordner in das Fenster ziehen oder „Medien hinzufügen“. Zeilen per Drag & Drop umsortieren.
-- Alle Werte direkt in der Tabelle: Wiedergabe (Loop/Einmal), Am Ende (Stop/Pause), Start/Ende (hh:mm:ss:ff), Pegel (−12…+12 dB, Mausrad ±0,5), Mute.
-- Pegel-Meter unter dem Wert: nach links und blauer unter 0 dB, nach rechts und roter über 0 dB.
-- Vorschau (links) mit Frame-Schritten sowie „Start setzen/Ende setzen“; Ausgabe (rechts) mit Laufzeit | Gesamt | Rest (rot).
-- A/B-Roll: Das gewählte Medium wird im Standby-Deck vorgeladen, „Abspielen“ schaltet ohne Ladezeit um.
-- Weiter/Zurück wie in PowerPoint: Buttons in der Ausgabe-Karte oder USB-Presenter (Bild ab / Pfeil rechts = nächstes Medium, Bild auf / Pfeil links = vorheriges). Das jeweils nächste Medium wird im Standby-Deck vorgeladen. Das Fenster muss den Fokus haben.
-- TCP-API (Companion): Standard-Port 9300, in den Einstellungen änderbar/abschaltbar. Textbefehle, je Zeile (CR/LF) – Antwort `OK …` oder `ERR …`:
-  `PLAY` (pausiert: fortsetzen, sonst gewähltes Medium) · `PLAY <n>` (n = Listenposition ab 1) · `PLAY NEXT` · `PLAY PREV` · `STOP` · `PAUSE` (umschalten; `PAUSE ON`/`PAUSE OFF` explizit) · `STATUS` (→ `OK STATUS <ZUSTAND> <Index> <Anzahl>`).
-  `POLL` (Alias `TIME`) → `OK POLL <ZUSTAND>;<Index>;<Anzahl>;<Laufzeit>;<Gesamt>;<Rest>;<Name>` mit Zeiten als hh:mm:ss:ff (Laufzeit/Rest relativ zu Start/Ende des Mediums wie in der Oberfläche). Zustand: NONE, PLAYING, PAUSED, HELD. Ohne laufendes Medium: Index 0 und `--:--:--:--`.
-  In Companion: Modul „Generic TCP/UDP“, Host = IP des Rechners, Port 9300, Befehl z. B. `PLAY NEXT` mit Abschluss `\n`. Windows-Firewall: beim ersten Start den Zugriff im privaten Netzwerk erlauben (oder eingehende Regel für den Port anlegen). Die API hat keine Authentifizierung – nur im vertrauenswürdigen Netz nutzen.
-- Mehrere Outputs (bis 4): Display 1 ist das Hauptdisplay mit der App; Output 1…4 laufen auf Display 2, 3, … Jeder Output hat eigene Medienliste (Reiter oben links über der Liste), eigene Wiedergabe, eigenes Preview/Program und einen eigenen Tonausgang: In den Einstellungen pro Output das Display und den Audio-Endpunkt wählen (HDMI/DisplayPort-Ton der jeweiligen Grafikkartenausgänge erscheint als eigenes Windows-Audiogerät, z. B. „… (NVIDIA High Definition Audio)“). Ohne Auswahl: Windows-Standardgerät. Alle Outputs laufen unabhängig weiter, auch wenn ein anderer Reiter angezeigt wird. Playlisten: `playlist.json` (Output 1), `playlist2.json`, …
-- API mit mehreren Outputs: Präfix `OUT<n>` bzw. `O<n>` vor dem Befehl, z. B. `OUT2 PLAY NEXT`, `O3 PLAY 4`, `OUT2 POLL`. Ohne Präfix gilt Output 1. `OUTPUTS` → `OK OUTPUTS 1,2`.
-- Einstellungen: Ausgabedisplay und Hardware-Decoding (Neustart nötig).
+> **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in German.
 
-## Technische Hinweise
-- WinUI 3 hat kein HwndHost: Vorschau und Programmmonitor sind native Kindfenster, die über XAML-Platzhaltern liegen (Airspace). Sie werden bei Dialogen kurz ausgeblendet; XAML kann nicht darüber zeichnen.
-- Das Ausgabefenster ist rahmenlos, ohne Fokus und ohne Einblendungen.
-- Daten: `%AppData%\MediaPlayerRegie` (settings.json, playlist.json, error.log).
+## Features
 
-## Ungetestet
-Dieser Stand wurde ohne Windows/SDK erstellt und nicht kompiliert. Bitte Compilerfehler und die Fensterpositionierung (DPI, Mehrmonitor) prüfen.
+- **Up to four independent outputs**, each with its own display, media list, preview, program monitor and audio device
+- **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
+- **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
+- **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
+- **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
+- **USB presenter support** for next and previous
+- **TCP API** for Bitfocus Companion and other controllers
+
+## Requirements
+
+- Windows 10 version 1809 or later, or Windows 11 (64-bit)
+- To build: the .NET 8 SDK, or Visual Studio 2022 with the .NET desktop and Windows App SDK (C#) components
+- `libmpv-2.dll` (64-bit), which is **not included** in this repository
+
+## Building
+
+1. Download an `mpv-dev-x86_64` package from one of the Windows builds linked on the [mpv installation page](https://mpv.io/installation/).
+2. Copy `libmpv-2.dll` from the package into the `libmpv\` folder. The build copies it next to the executable.
+3. Build for **x64**:
+
+   ```
+   dotnet build -c Release -p:Platform=x64
+   ```
+
+   In Visual Studio, open `MediaPlayerRegie.csproj` and select the **x64** platform.
+
+The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
+
+## Getting started
+
+1. Connect the output display and start `MediaPlayerRegie.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
+2. Drag files or folders into the window, or click **Medien hinzufügen** (add media).
+3. Select an item to load it into the preview on the left.
+4. Click **Abspielen** (play) to send it to the output on the right.
+
+Lists are saved automatically.
+
+### Media list
+
+Edit values directly in the table:
+
+| Column | Meaning |
+|---|---|
+| Wiedergabe | `Loop` or `Einmal` (play once) |
+| Am Ende | After playing once: `Stop` (black) or `Pause` (hold the last frame) |
+| Start / Ende | Start and end time as `hh:mm:ss:ff` |
+| Pegel | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
+| Mute | Mutes the item's audio |
+
+Still images are shown for 10 seconds by default. Change **Ende** to set another duration. You can also set start and end from the current preview position with **Start setzen** and **Ende setzen**.
+
+### Keyboard and USB presenter
+
+| Key | Action |
+|---|---|
+| Page Down / Right arrow | Play the next item |
+| Page Up / Left arrow | Play the previous item |
+
+The control window must have focus. Arrow keys keep their normal function while you are editing a field.
+
+### Multiple outputs
+
+Open **Einstellungen** (settings) to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+
+Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart.
+
+## TCP API
+
+The API is enabled by default on port **9300**. You can change the port or disable the API in the settings.
+
+> **Security:** the API has no authentication and listens on all network interfaces. Use it only on a trusted network. Windows Firewall may ask you to allow access.
+
+Send one text command per line. Commands are not case-sensitive. Each reply is one line starting with `OK` or `ERR`.
+
+| Command | Action |
+|---|---|
+| `PLAY` | Resume if paused, otherwise play the selected (or first) item |
+| `PLAY <n>` | Play item *n*, counting from 1 |
+| `PLAY NEXT`, `NEXT` | Play the next item |
+| `PLAY PREV`, `PREV` | Play the previous item |
+| `PAUSE` | Toggle pause |
+| `PAUSE ON`, `PAUSE OFF` | Set pause explicitly |
+| `STOP` | Stop playback |
+| `STATUS` | Returns `OK STATUS <state> <index> <count>` |
+| `POLL`, `TIME` | Returns the state and timecodes (see below) |
+| `OUTPUTS` | Lists the active outputs, e.g. `OK OUTPUTS 1,2` |
+
+Prefix a command with `OUT<n>` or `O<n>` to address an output, e.g. `OUT2 PLAY NEXT`. Without a prefix, the command goes to the first active output, normally output 1.
+
+`POLL` replies with fields separated by semicolons:
+
+```
+OK POLL <state>;<index>;<count>;<elapsed>;<total>;<remaining>;<name>
+OK POLL PLAYING;3;12;00:00:12:05;00:01:00:00;00:00:47:20;film.mp4
+```
+
+The state is `NONE`, `PLAYING`, `PAUSED` or `HELD` (stopped on the last frame). Times are relative to the item's start and end. When nothing is playing, the index is `0` and the times are `--:--:--:--`.
+
+**Bitfocus Companion:** add a Generic TCP/UDP connection with the player's IP address and port 9300, then send commands such as `PLAY NEXT` ending with `\n`.
+
+## Data files
+
+Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
+
+| File | Content |
+|---|---|
+| `settings.json` | Outputs, hardware decoding and API settings |
+| `playlist.json` | Media list of output 1 |
+| `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
+| `error.log` | Error messages |
+
+## Project structure
+
+| Path | Content |
+|---|---|
+| `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
+| `Api/` | TCP server |
+| `Engine/` | Playback engine, output windows and output channels |
+| `Mpv/` | libmpv bindings, media analysis and audio device list |
+| `Models/` | Media items, timecode, settings and list storage |
+| `Native/` | Win32 windows that mpv renders into |
+| `Helpers/` | Colour and level helpers for the UI |
+
+WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
+
+## Testing status
+
+The C# code has been compiled on Linux with a stand-in for the code generated from XAML. The XAML compiler and the app itself require Windows. When you first build and run it, check:
+
+- the complete build, including XAML
+- the position of the video monitors with display scaling and several displays
+- switching between items without flashes or black frames
+- stopping, pausing and looping at the configured start and end times
+- several outputs running at once, each with its own audio device
+
+## License
+
+[MIT](LICENSE). libmpv is a separate project with its own license terms.
