@@ -4,6 +4,8 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
+**Version:** 0.8.7
+
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
 ## Features
@@ -34,6 +36,8 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
    ```
 
    In Visual Studio, open `MediaPlayerRegie.csproj` and select the **x64** platform.
+
+The version number is set in `<Version>` in `MediaPlayerRegie.csproj` and shown in the title bar.
 
 The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
 

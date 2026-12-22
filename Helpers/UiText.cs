@@ -3,6 +3,9 @@ namespace MediaPlayerRegie.Helpers;
 /// <summary>Feste Beschriftungen für x:Bind im XAML. Nach einem Sprachwechsel liest Bindings.Update() sie neu.</summary>
 public static class UiText
 {
+    /// <summary>Name mit Versionsnummer aus der Projektdatei, z. B. "Media Player Regie v0.8.7".</summary>
+    public static string AppTitle { get; } = "Media Player Regie v" + typeof(UiText).Assembly.GetName().Version?.ToString(3);
+
     public static string RowPlayTip => Loc.T("Send this item to the output", "Dieses Medium auf die Ausgabe schalten");
     public static string LevelTip => Loc.T("Type a value or use the mouse wheel (±0.5 dB)", "Wert eingeben oder Mausrad (±0,5 dB)");
     public static string MuteTip => Loc.T("Mute this item's audio", "Audiospur dieses Mediums stummschalten");
