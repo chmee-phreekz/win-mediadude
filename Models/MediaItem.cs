@@ -33,6 +33,10 @@ public sealed class MediaItem : INotifyPropertyChanged
     public bool HasAudio { get; set; }
     /// <summary>Standbild (JPG/PNG ...): "Duration" ist die Anzeigedauer und frei einstellbar.</summary>
     public bool IsImage { get; set; }
+    /// <summary>Erster Zeitstempel in der Datei (meist 0); null in Listen älterer Versionen.</summary>
+    public double? FileStart { get; set; }
+    /// <summary>Ende des letzten Videoframes, oft etwas vor <see cref="Duration"/>; null = nicht ermittelt oder kein Video.</summary>
+    public double? VideoEnd { get; set; }
     /// <summary>Fassung der Datei beim Einlesen; null in Listen älterer Versionen.</summary>
     public FileStamp? Stamp { get; set; }
 
@@ -49,6 +53,8 @@ public sealed class MediaItem : INotifyPropertyChanged
         HasVideo = fresh.HasVideo;
         HasAudio = fresh.HasAudio;
         IsImage = fresh.IsImage;
+        FileStart = fresh.FileStart;
+        VideoEnd = fresh.VideoEnd;
         Stamp = fresh.Stamp;
         if (wholeFile || _endSec > Duration) _endSec = Duration;
         if (_startSec >= EndEff) _startSec = 0;

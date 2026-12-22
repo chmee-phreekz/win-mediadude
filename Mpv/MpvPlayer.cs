@@ -11,6 +11,7 @@ internal sealed class MpvPlayer : IDisposable
     public const int EvShutdown = 1;
     public const int EvEndFile = 7;
     public const int EvFileLoaded = 8;
+    public const int EvPlaybackRestart = 21;
 
     private IntPtr _h;
 

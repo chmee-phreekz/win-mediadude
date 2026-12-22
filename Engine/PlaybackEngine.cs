@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -41,6 +42,9 @@ internal sealed class PlaybackEngine : IDisposable
     private double _prevSpeed = 1.0;
     private readonly Stopwatch _imgSw = new();   // Zeitablauf für Standbilder
     private double _imgBase;
+    private bool _swapPending;                   // Standby hält das laufende Medium mit geänderten Loop-Einstellungen bereit
+    private MediaItem? _afterSwap;               // vorgeladenes Medium, das dafür aus dem Standby weichen musste
+    private readonly HashSet<string> _loopDataRequested = new(StringComparer.OrdinalIgnoreCase);
     private bool _reloadOnResume;                // Datei wurde ersetzt, während der Loop pausiert war
 
     /// <summary>Ein Ausgabe-Deck: eigener mpv-Player + eigenes Panel im Ausgabefenster.</summary>
@@ -52,12 +56,15 @@ internal sealed class PlaybackEngine : IDisposable
         public string? Key;
         public bool Loaded;
         public DateTime LoadedAt = DateTime.MinValue;
+        public SeamlessLoop? Loop;                 // null = Datei direkt geladen
+        public int? LastPass;                      // Loop wurde auf "einmal" gestellt: nach diesem Durchlauf ist Schluss
     }
 
     private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
 
     private static string KeyOf(MediaItem it) =>
-        FormattableString.Invariant($"{it.Path}|{it.StartSec:F4}|{it.EndEff:F4}|{(int)it.Mode}|{it.IsImage}");
+        FormattableString.Invariant($"{it.Path}|{it.StartSec:F4}|{it.EndEff:F4}|{(int)it.Mode}|{it.IsImage}") +
+        (it.Mode == LoopMode.Loop ? FormattableString.Invariant($"|{it.FileStart}|{it.VideoEnd}") : "");
 
     public MediaItem? Current { get; private set; }
     public PlayState State { get; private set; } = PlayState.None;
@@ -91,7 +98,7 @@ internal sealed class PlaybackEngine : IDisposable
 
         _prev = CreatePlayer(programMonitorHandle, withAudio: false);
         _cue = CreatePlayer(cueHandle, withAudio: false);
-        _prev.FileLoaded += () => { if (Current != null && _prev != null) ApplyLoop(_prev, Current); };
+        _prev.FileLoaded += () => { if (Current != null && _prev != null && _live != null) ApplyLoop(_prev, Current, _live); };
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _timer.Tick += (_, _) => OnTick();
@@ -189,7 +196,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         d.Loaded = true;
         d.LoadedAt = DateTime.UtcNow;
-        if (d.Item != null) ApplyLoop(d.Player, d.Item); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
+        if (d.Item != null) ApplyLoop(d.Player, d.Item, d); // A-B-Loop nach dem Laden (mpv setzt ihn ggf. zurück)
         if (ReferenceEquals(_pendingTake, d)) CompleteTake(d);
     }
 
@@ -199,6 +206,14 @@ internal sealed class PlaybackEngine : IDisposable
         string name = d.Item?.Name ?? "";
         bool wasLive = ReferenceEquals(d, _live) && Current != null;
         bool wasPending = ReferenceEquals(d, _pendingTake);
+
+        // Lässt sich der nahtlose Loop nicht öffnen, dieselbe Datei direkt laden (Loop mit Rücksprung)
+        if (!wasLive && !d.Loaded && d.Loop != null && d.Item is { IsBusy: false } it)
+        {
+            AppPaths.Log($"Seamless loop not available, using seek loop: {it.Path} ({MpvPlayer.ErrorString(error)})");
+            LoadDeck(d, it, paused: true, seamless: false);
+            return;
+        }
 
         d.Item = null; d.Key = null; d.Loaded = false;
 
@@ -222,6 +237,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         var sb = Standby;
         if (sb == null || _pendingTake != null) return;
+        if (_swapPending) { _afterSwap = it; return; }   // Standby ist belegt, wird nach dem Wechsel nachgeholt
 
         if (it == null || ReferenceEquals(it, Current) || it.IsBusy || !File.Exists(it.Path))
         {
@@ -240,13 +256,44 @@ internal sealed class PlaybackEngine : IDisposable
         d.Item = null; d.Key = null; d.Loaded = false;
     }
 
-    private void LoadDeck(Deck d, MediaItem it, bool paused)
+    private void LoadDeck(Deck d, MediaItem it, bool paused, bool seamless = true)
     {
         d.Player.DrainEvents();
         d.Item = it;
         d.Key = KeyOf(it);
         d.Loaded = false;
-        Configure(d.Player, it, withAudio: true, paused);
+        d.LastPass = null;
+        d.Loop = seamless ? CreateLoop(it) : null;
+        Configure(d.Player, it, d, withAudio: true, paused);
+    }
+
+    private SeamlessLoop? CreateLoop(MediaItem it)
+    {
+        if (!SeamlessLoop.Supports(it)) return null;
+        if (it.FileStart == null)
+        {
+            RequestLoopData(it);   // Eintrag aus einer älteren Liste: bis dahin Loop mit Rücksprung
+            return null;
+        }
+        return SeamlessLoop.Create(it);
+    }
+
+    /// <summary>Holt fehlende Loop-Daten im Hintergrund nach und stellt danach auf den nahtlosen Loop um.</summary>
+    private void RequestLoopData(MediaItem it)
+    {
+        if (_dispatcher is not { } dq || !_loopDataRequested.Add(it.Path)) return;
+        var stamp = it.Stamp;
+        Task.Run(() =>
+        {
+            var data = MediaProbe.LoopData(it);
+            dq.TryEnqueue(() =>
+            {
+                if (data == null || _form == null || it.FileStart != null || it.Stamp != stamp) return;
+                (it.FileStart, it.VideoEnd) = data.Value;
+                if (Standby is { } sb && ReferenceEquals(sb.Item, it) && !_swapPending) Preroll(it);
+                if (ReferenceEquals(Current, it)) ApplyLoopLive(it);
+            });
+        });
     }
 
     /// <summary>Schaltet das Standby-Deck auf Sendung: Entpausieren, nach vorn, altes Deck leeren.</summary>
@@ -265,7 +312,7 @@ internal sealed class PlaybackEngine : IDisposable
             ApplyVolume(pl, item.VolumeDb);
             pl.SetProperty("mute", item.Muted ? "yes" : "no");
         }
-        ApplyLoop(pl, item);
+        ApplyLoop(pl, item, d);
         pl.SetProperty("pause", "no");
         _form?.ShowDeck(d.Index);
         d.LoadedAt = DateTime.UtcNow;
@@ -284,7 +331,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (_prev != null)
         {
             _prev.DrainEvents();
-            Configure(_prev, item, withAudio: false, paused: false);
+            Configure(_prev, item, d, withAudio: false, paused: false);
         }
 
         if (old != null && !ReferenceEquals(old, d))
@@ -294,6 +341,12 @@ internal sealed class PlaybackEngine : IDisposable
         }
 
         SetState(PlayState.Playing);
+
+        bool swapped = _swapPending;
+        var next = _afterSwap;
+        _swapPending = false;
+        _afterSwap = null;
+        if (swapped && next != null) Preroll(next);
     }
 
     // ------------------------------------------------------------------ Steuerung
@@ -303,6 +356,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         var sb = Standby;
         if (sb == null || _prev == null) return false;
+        if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
         sb.Player.DrainEvents();
         if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item)))
@@ -313,33 +367,69 @@ internal sealed class PlaybackEngine : IDisposable
         return true;
     }
 
-    private void Configure(MpvPlayer p, MediaItem it, bool withAudio, bool paused)
+    private void Configure(MpvPlayer p, MediaItem it, Deck deck, bool withAudio, bool paused)
     {
         p.SetProperty("pause", paused ? "yes" : "no");
         p.SetProperty("speed", "1");
         bool img = it.IsImage;
-        p.SetProperty("start", !img && it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
+        var seamless = deck.Loop;
+        p.SetProperty("start", !img && seamless == null && it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
+        ConfigureDecoder(p, lookahead: seamless != null && it.HasVideo, withAudio ? "512MiB" : "128MiB");
 
         bool trimmedEnd = !img && it.EndEff < it.Duration - 0.5 / it.FpsSafe;
         // Im Loop übernimmt der A-B-Loop das Ende (sonst würde mpv an der Endzeit nicht zurückspringen).
         bool loop = !img && it.Mode == LoopMode.Loop;
         p.SetProperty("end", trimmedEnd && !loop ? MpvPlayer.Num(it.EndEff) : "none");
-        ApplyLoop(p, it);
+        ApplyLoop(p, it, deck);
         if (withAudio && !img)
         {
             ApplyVolume(p, it.VolumeDb);
             p.SetProperty("mute", it.Muted ? "yes" : "no");
         }
 
-        p.Command("loadfile", it.Path, "replace");
+        p.Command("loadfile", seamless?.Url ?? it.Path, "replace");
     }
 
     /// <summary>
-    /// Loop innerhalb von Start..Ende: A-B-Loop (A = Start, B = Ende bzw. Dateiende) plus loop-file als Rückfall.
+    /// Der nahtlose Loop dekodiert auf Vorrat: Beginnt der Abschnitt nicht auf einem Keyframe, muss mpv an der
+    /// Loop-Stelle erst ab dem Keyframe davor dekodieren, und der Vorrat überbrückt das. Hardware-Frames im Grafikspeicher
+    /// sind knapp und vertragen keinen Vorrat, deshalb dekodiert die Hardware dann mit Kopie in den Hauptspeicher.
     /// </summary>
-    private static void ApplyLoop(MpvPlayer p, MediaItem it)
+    private void ConfigureDecoder(MpvPlayer p, bool lookahead, string maxBytes)
+    {
+        string hw = string.IsNullOrWhiteSpace(_settings.HwDec) ? "auto-safe" : _settings.HwDec;
+        if (lookahead) hw = CopyVariant(hw);
+        if (!p.SetProperty("hwdec", hw) && lookahead) p.SetProperty("hwdec", "auto-copy"); // ältere mpv-Versionen
+        p.SetProperty("vd-queue-enable", lookahead ? "yes" : "no");
+        p.SetProperty("vd-queue-max-secs", "1");
+        p.SetProperty("vd-queue-max-samples", "64");
+        p.SetProperty("vd-queue-max-bytes", maxBytes);
+    }
+
+    private static string CopyVariant(string hwdec) => hwdec switch
+    {
+        "no" => "no",
+        "auto" or "yes" => "auto-copy",
+        "auto-safe" => "auto-copy-safe",
+        _ => hwdec.Contains("-copy", StringComparison.Ordinal) ? hwdec : hwdec + "-copy"
+    };
+
+    /// <summary>
+    /// Nahtloser Loop: Die Zeitleiste enthält die Wiederholungen schon, hier wird nur ihr Ende gesetzt.
+    /// Sonst A-B-Loop innerhalb von Start..Ende (A = Start, B = Ende bzw. Dateiende) plus loop-file als Rückfall.
+    /// </summary>
+    private static void ApplyLoop(MpvPlayer p, MediaItem it, Deck deck)
     {
         bool loop = !it.IsImage && it.Mode == LoopMode.Loop;
+        if (deck.Loop is { } seamless)
+        {
+            p.SetProperty("ab-loop-a", "no");
+            p.SetProperty("ab-loop-b", "no");
+            p.SetProperty("end", deck.LastPass is { } last ? MpvPlayer.Num(seamless.EndOf(last)) : "none");
+            p.SetProperty("loop-file", deck.LastPass == null ? "inf" : "no");
+            return;
+        }
+
         bool trimmedEnd = it.EndEff < it.Duration - 0.5 / it.FpsSafe;
 
         if (loop && (trimmedEnd || it.StartSec > 0.0005))
@@ -377,12 +467,53 @@ internal sealed class PlaybackEngine : IDisposable
         if (_out != null && ReferenceEquals(Current, item)) _out.SetProperty("mute", item.Muted ? "yes" : "no");
     }
 
-    /// <summary>Loop-Modus sofort ändern, wenn das Medium gerade läuft.</summary>
+    /// <summary>
+    /// Loop-Modus, Start oder Ende des laufenden Mediums wurden geändert. Der aktuelle Durchlauf läuft zu Ende;
+    /// neue Loop-Einstellungen liegen dann im Standby-Deck bereit und werden dort übernommen (siehe HandleEnd).
+    /// </summary>
     public void ApplyLoopLive(MediaItem item)
     {
-        if (!ReferenceEquals(Current, item) || item.IsImage) return;
-        if (_out != null) ApplyLoop(_out, item);
-        if (_prev != null) ApplyLoop(_prev, item);
+        if (!ReferenceEquals(Current, item) || item.IsImage || _out == null || _live is not { } live) return;
+
+        bool loop = item.Mode == LoopMode.Loop;
+        bool swap = loop && live.Key != KeyOf(item) && (live.Loop != null || SeamlessLoop.Supports(item));
+
+        if (live.Loop is { } seamless)
+            live.LastPass = loop && !swap ? null : live.LastPass ?? seamless.PassAt(_out.GetDouble("time-pos") ?? 0);
+
+        if (swap && live.Loop == null)
+        {
+            SetBoth("ab-loop-a", "no");
+            SetBoth("ab-loop-b", "no");
+            SetBoth("loop-file", "no");
+            bool trimmedEnd = item.EndEff < item.Duration - 0.5 / item.FpsSafe;
+            SetBoth("end", trimmedEnd ? MpvPlayer.Num(item.EndEff) : "none");
+        }
+        else
+        {
+            ApplyLoop(_out, item, live);
+            if (_prev != null) ApplyLoop(_prev, item, live);
+        }
+
+        if (swap) PrepareSwap(item);
+        else CancelSwap();
+    }
+
+    private void PrepareSwap(MediaItem item)
+    {
+        if (Standby is not { } sb || _pendingTake != null || item.IsBusy || !File.Exists(item.Path)) return;
+        if (!_swapPending) _afterSwap = sb.Item;
+        _swapPending = true;
+        if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item))) LoadDeck(sb, item, paused: true);
+    }
+
+    private void CancelSwap()
+    {
+        if (!_swapPending) return;
+        var next = _afterSwap;
+        _swapPending = false;
+        _afterSwap = null;
+        Preroll(next);
     }
 
     public void TogglePause()
@@ -422,6 +553,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         _pendingTake = null;
         _reloadOnResume = false;
+        CancelSwap();
         _out?.Command("stop");
         if (_live != null) { _live.Item = null; _live.Key = null; _live.Loaded = false; }
         _prev?.Command("stop");
@@ -465,6 +597,8 @@ internal sealed class PlaybackEngine : IDisposable
             if (ReferenceEquals(_pendingTake, sb)) _pendingTake = null;
             ClearDeck(sb);
         }
+        if (ReferenceEquals(_afterSwap, it)) _afterSwap = null;
+        if (_swapPending && ReferenceEquals(Current, it)) CancelSwap();
         if (ReferenceEquals(CueItem, it)) LoadCue(null);
     }
 
@@ -578,7 +712,8 @@ internal sealed class PlaybackEngine : IDisposable
         else if (Current != null)
         {
             double? pos = o.GetDouble("time-pos");
-            if (pos.HasValue) PositionSec = pos.Value;
+            if (pos.HasValue)
+                PositionSec = live.Loop is { } l ? l.ToSource(pos.Value, live.LastPass ?? l.PassAt(pos.Value)) : pos.Value;
 
             if (State == PlayState.Playing && live.Loaded &&
                 (DateTime.UtcNow - live.LoadedAt).TotalMilliseconds > 400 &&
@@ -614,7 +749,7 @@ internal sealed class PlaybackEngine : IDisposable
 
         if (it.Mode == LoopMode.Loop)
         {
-            // Normalerweise loopt mpv selbst (loop-file=inf). Das hier ist nur das Sicherheitsnetz.
+            // Normalerweise loopt mpv selbst (Zeitleiste bzw. loop-file=inf). Das hier ist nur das Sicherheitsnetz.
             if (idle)
             {
                 if (it.IsBusy) return;                       // FileReplaced startet die neue Fassung
@@ -623,7 +758,18 @@ internal sealed class PlaybackEngine : IDisposable
                 Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
                 return;
             }
-            _out?.Command("seek", MpvPlayer.Num(it.StartSec), "absolute+exact");
+            if (_live is { } live && live.Key != KeyOf(it) && !it.IsBusy && File.Exists(it.Path))
+            {
+                Play(it);   // Loop-Einstellungen wurden im Betrieb geändert, die neue Fassung liegt im Standby
+                return;
+            }
+            if (_live is { LastPass: not null } ending)
+            {
+                ending.LastPass = null;
+                if (_out != null) ApplyLoop(_out, it, ending);
+                if (_prev != null) ApplyLoop(_prev, it, ending);
+            }
+            _out?.Command("seek", MpvPlayer.Num(_live?.Loop != null ? 0 : it.StartSec), "absolute+exact");
             SetBoth("pause", "no");
             return;
         }
