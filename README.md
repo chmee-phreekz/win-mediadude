@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.9
+**Version:** 0.8.10
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -190,6 +190,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
 | `Helpers/` | Colour and level helpers for the UI, and the English and German texts |
+| `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
 
@@ -212,6 +213,26 @@ When you first build and run it, check:
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
 - copying large files into the watch folder, and that they only appear when complete
 - deleting and replacing a file while it is playing, looping, paused, preloaded or shown in the preview
+
+### Output sync test
+
+Each output runs on its own clock, and there is no command that starts several outputs together. This test shows how far apart they are.
+
+The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) is copied to `TestMedia` next to the executable. It shows:
+
+- the timecode as `hh:mm:ss:ff` and a frame counter from 0000 to 0999
+- a ring of 50 segments, in which the white marker moves on by one segment per frame (20 ms)
+- a white flash of 2 frames and a 1 kHz beep of 50 ms on every full second, including 0
+
+To run the test with outputs 1 and 2:
+
+1. Set both displays to 50 or 100 Hz. At other refresh rates, frames stay on screen for different lengths of time.
+2. Add the clip as the first item to the list of each output and set **Playback** to `Loop`.
+3. Send `PLAY 1` and `OUT2 PLAY 1` as close together as possible, for example from one Companion button.
+4. Film both displays in one shot in slow motion (240 fps) and compare the white markers in a still from the recording. Each segment of difference is 20 ms.
+5. Repeat after 10 and 60 minutes. The difference right after the start is the start offset; any change after that is drift.
+
+The result includes the delay of the displays themselves. Swap the displays to tell the two apart. `POLL` is only suitable for a rough check, because the outputs are queried one after another.
 
 ## License
 
