@@ -62,7 +62,7 @@ Edit values directly in the table:
 | Level | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
 | Mute | Mutes the item's audio |
 
-Still images are shown for 10 seconds by default. Change **End** to set another duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
 
 ### Keyboard and USB presenter
 

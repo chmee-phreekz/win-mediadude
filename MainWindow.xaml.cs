@@ -1004,7 +1004,7 @@ public sealed partial class MainWindow : Window
             sec = Timecode.SnapToFrame(sec, it.FpsSafe);
             if (sec > it.StartSec)
             {
-                it.EndSec = sec >= it.Duration - 0.001 ? 0 : sec;
+                it.SetEnd(sec);
                 AfterTimingChange(it);
                 return;
             }
