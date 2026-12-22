@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-> **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in German.
+> **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
 ## Features
 
@@ -40,9 +40,9 @@ The result is a self-contained, unpackaged app. The target PC needs neither an M
 ## Getting started
 
 1. Connect the output display and start `MediaPlayerRegie.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
-2. Drag files or folders into the window, or click **Medien hinzufügen** (add media).
+2. Drag files or folders into the window, or click **Add media**.
 3. Select an item to load it into the preview on the left.
-4. Click **Abspielen** (play) to send it to the output on the right.
+4. Click **Play** to send it to the output on the right.
 
 Lists are saved automatically.
 
@@ -52,13 +52,13 @@ Edit values directly in the table:
 
 | Column | Meaning |
 |---|---|
-| Wiedergabe | `Loop` or `Einmal` (play once) |
-| Am Ende | After playing once: `Stop` (black) or `Pause` (hold the last frame) |
-| Start / Ende | Start and end time as `hh:mm:ss:ff` |
-| Pegel | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
+| Playback | `Loop` or `Once` |
+| At end | After playing once: `Stop` (black) or `Pause` (hold the last frame) |
+| Start / End | Start and end time as `hh:mm:ss:ff` |
+| Level | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
 | Mute | Mutes the item's audio |
 
-Still images are shown for 10 seconds by default. Change **Ende** to set another duration. You can also set start and end from the current preview position with **Start setzen** and **Ende setzen**.
+Still images are shown for 10 seconds by default. Change **End** to set another duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
 
 ### Keyboard and USB presenter
 
@@ -69,15 +69,19 @@ Still images are shown for 10 seconds by default. Change **Ende** to set another
 
 The control window must have focus. Arrow keys keep their normal function while you are editing a field.
 
+### Language
+
+The interface is in English by default. To switch to German, open **Settings** and change **Language / Sprache**. The change applies immediately and does not interrupt playback. TCP commands and replies are the same in both languages.
+
 ### Multiple outputs
 
-Open **Einstellungen** (settings) to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+Open **Settings** to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
 
-Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart, except for the watch folder.
+Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart, except for the language and the watch folder.
 
 ### Watch folder
 
-Open **Einstellungen** (settings) and choose a folder under **Watchfolder**. It takes effect immediately. **Aus** (off) turns it off and leaves the lists as they are.
+Open **Settings** and choose a folder under **Watch folder**. It takes effect immediately. **Off** turns it off and leaves the lists as they are.
 
 | Folder content | Result |
 |---|---|
@@ -92,7 +96,7 @@ Open **Einstellungen** (settings) and choose a folder under **Watchfolder**. It 
 - **Replacing** (same file name): the item keeps its settings. A running loop switches to the new version from its start as soon as copying is complete; a paused loop does so when you resume. An item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early.
 - **Unreadable files** are skipped and recorded in `error.log`. If a replacement is unreadable, the item turns red.
 - **Folder unavailable** (for example, a disconnected drive): the lists stay unchanged until it is back.
-- **Entfernen** (remove) only removes the item from the list. It returns if the file changes, is copied in again, or the app restarts.
+- **Remove** only removes the item from the list. It returns if the file changes, is copied in again, or the app restarts.
 
 A renamed file counts as a new file and starts with default settings.
 
@@ -153,7 +157,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 
 | File | Content |
 |---|---|
-| `settings.json` | Outputs, hardware decoding, API and watch folder settings |
+| `settings.json` | Language, outputs, hardware decoding, API and watch folder settings |
 | `playlist.json` | Media list of output 1 |
 | `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
 | `error.log` | Error messages |
@@ -169,7 +173,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
-| `Helpers/` | Colour and level helpers for the UI |
+| `Helpers/` | Colour and level helpers for the UI, and the English and German texts |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
 
@@ -183,6 +187,7 @@ The C# code has been compiled on Linux with a stand-in for the code generated fr
 - stopping, pausing and looping at the configured start and end times
 - several outputs running at once, each with its own audio device
 - choosing a watch folder in the settings dialog
+- switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
 - copying large files into the watch folder, and that they only appear when complete
 - deleting and replacing a file while it is playing, looping, paused, preloaded or shown in the preview
 

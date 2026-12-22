@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using MediaPlayerRegie.Helpers;
 
 namespace MediaPlayerRegie.Mpv;
 
@@ -21,7 +22,7 @@ internal sealed class MpvPlayer : IDisposable
     {
         _h = MpvNative.mpv_create();
         if (_h == IntPtr.Zero)
-            throw new InvalidOperationException("mpv_create() ist fehlgeschlagen.");
+            throw new InvalidOperationException(Loc.T("mpv_create() failed.", "mpv_create() ist fehlgeschlagen."));
     }
 
     public static string Num(double d) => d.ToString("0.######", CultureInfo.InvariantCulture);
@@ -29,7 +30,7 @@ internal sealed class MpvPlayer : IDisposable
     public static string ErrorString(int code)
     {
         var p = MpvNative.mpv_error_string(code);
-        return p == IntPtr.Zero ? $"Fehler {code}" : (Marshal.PtrToStringUTF8(p) ?? $"Fehler {code}");
+        return p == IntPtr.Zero ? Loc.T($"Error {code}", $"Fehler {code}") : (Marshal.PtrToStringUTF8(p) ?? Loc.T($"Error {code}", $"Fehler {code}"));
     }
 
     public bool SetOption(string name, string value) =>

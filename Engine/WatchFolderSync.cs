@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Models;
 
 namespace MediaPlayerRegie.Engine;
@@ -118,7 +119,7 @@ internal sealed class WatchFolderSync
                     known.ApplyProbe(fresh);
                     known.IsBusy = known.IsMissing = false;
                     target.FileReplaced(known);
-                    Message?.Invoke($"Aktualisiert: {known.Name}");
+                    Message?.Invoke(Loc.T($"Updated: {known.Name}", $"Aktualisiert: {known.Name}"));
                 }
                 else
                 {
@@ -129,7 +130,7 @@ internal sealed class WatchFolderSync
                         fresh = old;
                     }
                     Insert(source, target, fresh);
-                    Message?.Invoke($"Hinzugefügt: {fresh.Name}");
+                    Message?.Invoke(Loc.T($"Added: {fresh.Name}", $"Hinzugefügt: {fresh.Name}"));
                 }
                 changed = true;
             }
@@ -151,7 +152,7 @@ internal sealed class WatchFolderSync
 
             target.Items.Remove(it);
             _removed[Key(source.Output, it.Path)] = it;
-            Message?.Invoke($"Entfernt: {it.Name}");
+            Message?.Invoke(Loc.T($"Removed: {it.Name}", $"Entfernt: {it.Name}"));
             changed = true;
         }
         return changed;
@@ -190,7 +191,7 @@ internal sealed class WatchFolderSync
         _failed[file.Path] = (file.Stamp!, attempts);
         if (attempts < MaxProbeAttempts) return;
         AppPaths.Log($"Watchfolder {file.Path}: {error}");
-        Message?.Invoke($"Nicht lesbar: {Path.GetFileName(file.Path)} ({error})");
+        Message?.Invoke(Loc.T($"Unreadable: {Path.GetFileName(file.Path)} ({error})", $"Nicht lesbar: {Path.GetFileName(file.Path)} ({error})"));
     }
 
     private static void Forget<T>(Dictionary<string, T> map, string dir, Dictionary<string, WatchFile> files)

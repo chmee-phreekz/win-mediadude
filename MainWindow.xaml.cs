@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MediaPlayerRegie.Api;
 using MediaPlayerRegie.Engine;
+using MediaPlayerRegie.Helpers;
 using MediaPlayerRegie.Models;
 using MediaPlayerRegie.Mpv;
 using MediaPlayerRegie.Native;
@@ -52,6 +53,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        Loc.Set(_settings.Language);
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
@@ -78,7 +80,7 @@ public sealed partial class MainWindow : Window
         if (!MpvNative.IsAvailable(out var msg))
         {
             StatusText.Text = msg;
-            _ = ShowMessage("libmpv nicht gefunden", msg);
+            _ = ShowMessage(Loc.T("libmpv not found", "libmpv nicht gefunden"), msg);
             return;
         }
 
@@ -121,8 +123,8 @@ public sealed partial class MainWindow : Window
 
         if (_channels.Count == 0)
         {
-            StatusText.Text = "Kein Output konfiguriert – bitte in den Einstellungen ein Display wählen.";
-            if (errors.Count > 0) _ = ShowMessage("Start fehlgeschlagen", string.Join("\n", errors));
+            StatusText.Text = Loc.T("No output configured. Choose a display in the settings.", "Kein Output konfiguriert – bitte in den Einstellungen ein Display wählen.");
+            if (errors.Count > 0) _ = ShowMessage(Loc.T("Start failed", "Start fehlgeschlagen"), string.Join("\n", errors));
             return;
         }
 
@@ -130,8 +132,8 @@ public sealed partial class MainWindow : Window
             OutputBar.Items.Add(new SelectorBarItem { Text = ch.Title, Tag = ch });
         OutputBar.SelectedItem = OutputBar.Items[0];   // löst OutputBar_SelectionChanged aus
 
-        StatusText.Text = $"Bereit · {_channels.Count} Output(s)";
-        if (errors.Count > 0) StatusText.Text += " · Fehler: " + string.Join("; ", errors);
+        StatusText.Text = Loc.T($"Ready · {_channels.Count} output(s)", $"Bereit · {_channels.Count} Output(s)");
+        if (errors.Count > 0) StatusText.Text += Loc.T(" · Errors: ", " · Fehler: ") + string.Join("; ", errors);
         StartApi();
         StartWatch();
     }
@@ -144,9 +146,9 @@ public sealed partial class MainWindow : Window
     private static string DisplayLabel(OutputChannel ch)
     {
         string screen = ch.Config.Screen;
-        if (screen == "WINDOW") return "Testfenster";
+        if (screen == "WINDOW") return Loc.T("Test window", "Testfenster");
         var s = ch.Engine != null ? PlaybackEngine.ResolveScreen(screen, ch.Number) : null;
-        return s == null ? "Testfenster (kein Display)" : $"Display {DisplayNumber(s)} · {s.Width}×{s.Height}";
+        return s == null ? Loc.T("Test window (no display)", "Testfenster (kein Display)") : $"Display {DisplayNumber(s)} · {s.Width}×{s.Height}";
     }
 
     /// <summary>Display 1 = Hauptdisplay; die übrigen werden nach Gerätename ab 2 durchnummeriert.</summary>
@@ -181,12 +183,41 @@ public sealed partial class MainWindow : Window
         UpdateFrames();
         UpdateHosts();
 
-        ProgramHeader.Text = $"AUSGABE · {ch.Title.ToUpperInvariant()} · {DisplayLabel(ch).ToUpperInvariant()}";
-        OutputBtn.Content = ch.Engine is { OutputVisible: true } ? "Ausgabe ausblenden" : "Ausgabe einblenden";
+        UpdateOutputTexts(ch);
         ResetCueSlider(ch.Engine?.CueItem);
         OnStateChanged();
         OnTick();
-        StatusText.Text = $"{ch.Title} · {ch.Items.Count} Medien";
+        StatusText.Text = Loc.T($"{ch.Title} · {ch.Items.Count} items", $"{ch.Title} · {ch.Items.Count} Medien");
+    }
+
+    private void UpdateOutputTexts(OutputChannel ch)
+    {
+        ProgramHeader.Text = Loc.T("PROGRAM", "AUSGABE") + $" · {ch.Title.ToUpperInvariant()} · {DisplayLabel(ch).ToUpperInvariant()}";
+        OutputBtn.Content = ch.Engine is { OutputVisible: true }
+            ? Loc.T("Hide output", "Ausgabe ausblenden")
+            : Loc.T("Show output", "Ausgabe einblenden");
+    }
+
+    /// <summary>Stellt die Oberfläche sofort um. Die Wiedergabe bleibt davon unberührt.</summary>
+    private void ApplyLanguage(string language)
+    {
+        _settings.Language = language;
+        Loc.Set(language);
+        Bindings.Update();
+
+        var ch = _view;
+        if (ch == null) return;
+        _switching = true;                       // Zeilen neu aufbauen, ohne Preview und Standby neu zu laden
+        try
+        {
+            MediaList.ItemsSource = null;
+            MediaList.ItemsSource = ch.Items;
+            MediaList.SelectedItem = ch.Selected != null && ch.Items.Contains(ch.Selected) ? ch.Selected : null;
+        }
+        finally { _switching = false; }
+        UpdateOutputTexts(ch);
+        OnStateChanged();
+        OnTick();
     }
 
     private void SavePlaylist(OutputChannel? ch = null)
@@ -228,7 +259,7 @@ public sealed partial class MainWindow : Window
         {
             AppPaths.Log("API-Start: " + ex);
             _api = null;
-            StatusText.Text += $" · API-Start fehlgeschlagen (Port {_settings.ApiPort}): {ex.Message}";
+            StatusText.Text += Loc.T($" · API failed to start (port {_settings.ApiPort}): {ex.Message}", $" · API-Start fehlgeschlagen (Port {_settings.ApiPort}): {ex.Message}");
         }
     }
 
@@ -426,31 +457,37 @@ public sealed partial class MainWindow : Window
 
         var screenChoices = new List<Choice>
         {
-            new("— nicht verwenden —", "OFF"),
-            new("Automatisch (nächstes freies Display)", ""),
-            new("Testfenster (kein Vollbild)", "WINDOW")
+            new(Loc.T("— not used —", "— nicht verwenden —"), "OFF"),
+            new(Loc.T("Automatic (next free display)", "Automatisch (nächstes freies Display)"), ""),
+            new(Loc.T("Test window (not fullscreen)", "Testfenster (kein Vollbild)"), "WINDOW")
         };
         foreach (var s in others)
             screenChoices.Add(new($"Display {DisplayNumber(s)} · {s.Width}×{s.Height} ({s.DeviceName})", s.DeviceName));
 
-        var audioChoices = new List<Choice> { new("Windows-Standardgerät", "") };
+        var audioChoices = new List<Choice> { new(Loc.T("Windows default device", "Windows-Standardgerät"), "") };
         foreach (var (name, desc) in AudioDevices.List())
             audioChoices.Add(new(desc, name));
 
         var hwChoices = new List<Choice>
         {
-            new("Automatisch (sicher)", "auto-safe"),
-            new("Automatisch", "auto"),
+            new(Loc.T("Automatic (safe)", "Automatisch (sicher)"), "auto-safe"),
+            new(Loc.T("Automatic", "Automatisch"), "auto"),
             new("Direct3D 11", "d3d11va"),
-            new("Aus (Software)", "no")
+            new(Loc.T("Off (software)", "Aus (Software)"), "no")
         };
 
         var screenBoxes = new List<ComboBox>();
         var audioBoxes = new List<ComboBox>();
         var panel = new StackPanel { Spacing = 8, MinWidth = 560 };
+
+        var languageChoices = new List<Choice> { new("English", Loc.English), new("Deutsch", Loc.GermanCode) };
+        var languageBox = new ComboBox { ItemsSource = languageChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch,
+                                         Header = "Language / Sprache", Margin = new Thickness(0, 0, 0, 8) };
+        languageBox.SelectedItem = languageChoices.First(c => c.Value == (Loc.German ? Loc.GermanCode : Loc.English));
+        panel.Children.Add(languageBox);
         panel.Children.Add(new TextBlock
         {
-            Text = "Display 1 ist das Hauptdisplay mit dieser Oberfläche. Jeder Output hat ein eigenes Display, eine eigene Medienliste und einen eigenen Tonausgang (z. B. den HDMI-Audioendpunkt dieses Displays).",
+            Text = Loc.T("Display 1 is the main display with this window. Each output has its own display, media list and audio device (for example, the HDMI audio endpoint of that display).", "Display 1 ist das Hauptdisplay mit dieser Oberfläche. Jeder Output hat ein eigenes Display, eine eigene Medienliste und einen eigenen Tonausgang (z. B. den HDMI-Audioendpunkt dieses Displays)."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["MutedBrush"]
         });
@@ -460,7 +497,7 @@ public sealed partial class MainWindow : Window
             var cfg = _settings.Outputs[i];
             var sb = new ComboBox { ItemsSource = screenChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "Display" };
             sb.SelectedItem = screenChoices.FirstOrDefault(c => c.Value == cfg.Screen) ?? screenChoices[0];
-            var ab = new ComboBox { ItemsSource = audioChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "Ton" };
+            var ab = new ComboBox { ItemsSource = audioChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = Loc.T("Audio", "Ton") };
             ab.SelectedItem = audioChoices.FirstOrDefault(c => c.Value == cfg.AudioDevice) ?? audioChoices[0];
             screenBoxes.Add(sb); audioBoxes.Add(ab);
 
@@ -476,9 +513,9 @@ public sealed partial class MainWindow : Window
         }
 
         // Watchfolder: Pfad eintippen oder auswählen, leer = aus
-        var watchBox = new TextBox { Text = _settings.WatchFolder, Header = "Watchfolder", PlaceholderText = "Aus – kein Ordner gewählt" };
-        var watchPick = new Button { Content = "Auswählen …", VerticalAlignment = VerticalAlignment.Bottom };
-        var watchOff = new Button { Content = "Aus", VerticalAlignment = VerticalAlignment.Bottom };
+        var watchBox = new TextBox { Text = _settings.WatchFolder, Header = Loc.T("Watch folder", "Watchfolder"), PlaceholderText = Loc.T("Off – no folder selected", "Aus – kein Ordner gewählt") };
+        var watchPick = new Button { Content = Loc.T("Browse…", "Auswählen …"), VerticalAlignment = VerticalAlignment.Bottom };
+        var watchOff = new Button { Content = Loc.T("Off", "Aus"), VerticalAlignment = VerticalAlignment.Bottom };
         watchPick.Click += async (_, _) =>
         {
             try
@@ -505,22 +542,22 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(watchGrid);
         panel.Children.Add(new TextBlock
         {
-            Text = "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4.",
+            Text = Loc.T("Media files in this folder fill the list of output 1 in alphanumeric order. If it contains subfolders named Display1 to Display4, these fill the lists of outputs 1 to 4 instead.", "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["MutedBrush"]
         });
 
-        var hwBox = new ComboBox { ItemsSource = hwChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "Hardware-Beschleunigung", Margin = new Thickness(0, 12, 0, 0) };
+        var hwBox = new ComboBox { ItemsSource = hwChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = Loc.T("Hardware acceleration", "Hardware-Beschleunigung"), Margin = new Thickness(0, 12, 0, 0) };
         hwBox.SelectedItem = hwChoices.FirstOrDefault(c => c.Value == _settings.HwDec) ?? hwChoices[0];
-        var apiSwitch = new ToggleSwitch { Header = "TCP-API für Companion", IsOn = _settings.ApiEnabled, OnContent = "An", OffContent = "Aus" };
-        var portBox = new NumberBox { Header = "API-Port", Minimum = 1024, Maximum = 65535, Value = _settings.ApiPort,
+        var apiSwitch = new ToggleSwitch { Header = Loc.T("TCP API for Companion", "TCP-API für Companion"), IsOn = _settings.ApiEnabled, OnContent = Loc.T("On", "An"), OffContent = Loc.T("Off", "Aus") };
+        var portBox = new NumberBox { Header = Loc.T("API port", "API-Port"), Minimum = 1024, Maximum = 65535, Value = _settings.ApiPort,
                                       SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
         panel.Children.Add(hwBox);
         panel.Children.Add(apiSwitch);
         panel.Children.Add(portBox);
         panel.Children.Add(new TextBlock
         {
-            Text = "Der Watchfolder gilt sofort, alle anderen Änderungen nach einem Neustart der Anwendung.",
+            Text = Loc.T("Language and watch folder apply immediately. All other changes apply after restarting the app.", "Sprache und Watchfolder gelten sofort, alle anderen Änderungen nach einem Neustart der Anwendung."),
             Foreground = (Brush)Application.Current.Resources["MutedBrush"],
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0)
@@ -532,10 +569,10 @@ public sealed partial class MainWindow : Window
         {
             var dlg = new ContentDialog
             {
-                Title = "Einstellungen",
+                Title = Loc.T("Settings", "Einstellungen"),
                 Content = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-                PrimaryButtonText = "Speichern",
-                CloseButtonText = "Abbrechen",
+                PrimaryButtonText = Loc.T("Save", "Speichern"),
+                CloseButtonText = Loc.T("Cancel", "Abbrechen"),
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = Root.XamlRoot
             };
@@ -554,9 +591,10 @@ public sealed partial class MainWindow : Window
             _settings.HwDec = (hwBox.SelectedItem as Choice)?.Value ?? "auto-safe";
             _settings.ApiEnabled = apiSwitch.IsOn;
             if (!double.IsNaN(portBox.Value)) _settings.ApiPort = (int)Math.Clamp(portBox.Value, 1024, 65535);
+            ApplyLanguage((languageBox.SelectedItem as Choice)?.Value ?? Loc.English);
             var watchError = ApplyWatchFolder(watchBox.Text);
             _settings.Save();
-            StatusText.Text = watchError ?? "Einstellungen gespeichert – außer dem Watchfolder erst nach einem Neustart wirksam.";
+            StatusText.Text = watchError ?? Loc.T("Settings saved. Changes other than language and watch folder apply after a restart.", "Einstellungen gespeichert. Außer Sprache und Watchfolder gelten Änderungen erst nach einem Neustart.");
         }
     }
 
@@ -577,7 +615,7 @@ public sealed partial class MainWindow : Window
         if (e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "Zur Liste hinzufügen";
+            e.DragUIOverride.Caption = Loc.T("Add to list", "Zur Liste hinzufügen");
         }
     }
 
@@ -596,7 +634,7 @@ public sealed partial class MainWindow : Window
             }
             await ImportPaths(paths);
         }
-        catch (Exception ex) { AppPaths.Log("Drop: " + ex); StatusText.Text = "Drop fehlgeschlagen: " + ex.Message; }
+        catch (Exception ex) { AppPaths.Log("Drop: " + ex); StatusText.Text = Loc.T("Drop failed: ", "Drop fehlgeschlagen: ") + ex.Message; }
         finally { def.Complete(); }
     }
 
@@ -613,24 +651,24 @@ public sealed partial class MainWindow : Window
     private async Task ImportPaths(List<string> paths)
     {
         var wanted = paths.Where(p => !string.IsNullOrEmpty(p) && IsMedia(p)).ToList();
-        if (wanted.Count == 0) { StatusText.Text = "Keine unterstützten Dateien."; return; }
+        if (wanted.Count == 0) { StatusText.Text = Loc.T("No supported files.", "Keine unterstützten Dateien."); return; }
 
         var target = Ctx;               // Ziel-Output beim Start festhalten (Tabwechsel während des Einlesens)
-        if (target == null) { StatusText.Text = "Kein Output vorhanden."; return; }
+        if (target == null) { StatusText.Text = Loc.T("No output available.", "Kein Output vorhanden."); return; }
         var errors = new List<string>();
         int ok = 0;
         for (int i = 0; i < wanted.Count; i++)
         {
             var path = wanted[i];
-            StatusText.Text = $"Lese Medium {i + 1}/{wanted.Count}: {Path.GetFileName(path)} …";
+            StatusText.Text = Loc.T($"Reading item {i + 1}/{wanted.Count}: {Path.GetFileName(path)}…", $"Lese Medium {i + 1}/{wanted.Count}: {Path.GetFileName(path)} …");
             var (item, err) = await Task.Run(() => MediaProbe.Probe(path));
             if (item == null) { errors.Add($"{Path.GetFileName(path)}: {err}"); continue; }
             target.Items.Add(item);
             ok++;
         }
         SavePlaylist(target);
-        StatusText.Text = $"{target.Title}: {ok} Medien hinzugefügt" + (errors.Count > 0 ? $", {errors.Count} Fehler." : ".");
-        if (errors.Count > 0) await ShowMessage("Nicht importiert", string.Join("\n", errors.Take(12)));
+        StatusText.Text = Loc.T($"{target.Title}: {ok} items added", $"{target.Title}: {ok} Medien hinzugefügt") + (errors.Count > 0 ? Loc.T($", {errors.Count} errors.", $", {errors.Count} Fehler.") : ".");
+        if (errors.Count > 0) await ShowMessage(Loc.T("Not imported", "Nicht importiert"), string.Join("\n", errors.Take(12)));
     }
 
     // ------------------------------------------------------------------ Liste
@@ -663,7 +701,7 @@ public sealed partial class MainWindow : Window
         _watchSync?.Ignore(it);
         _items.Remove(it);
         SavePlaylist();
-        StatusText.Text = $"{_items.Count} Medien";
+        StatusText.Text = Loc.T($"{_items.Count} items", $"{_items.Count} Medien");
     }
 
     private void MoveUp_Click(object sender, RoutedEventArgs e) => Move(-1);
@@ -701,10 +739,10 @@ public sealed partial class MainWindow : Window
     {
         if (_engine == null) return;
         if (select && !ReferenceEquals(Selected, it)) Select(it);   // lädt Preview und Standby-Deck vor
-        if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = "Datei nicht gefunden: " + it.Name; return; }
-        if (it.IsBusy) { StatusText.Text = "Datei wird gerade ersetzt: " + it.Name; return; }
+        if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name; return; }
+        if (it.IsBusy) { StatusText.Text = Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name; return; }
         it.IsMissing = false;
-        if (!_engine.Play(it)) { StatusText.Text = "Abspielen fehlgeschlagen: " + it.Name; return; }
+        if (!_engine.Play(it)) { StatusText.Text = Loc.T("Playback failed: ", "Abspielen fehlgeschlagen: ") + it.Name; return; }
 
         // nächstes Medium im Standby-Deck vorladen, damit "Weiter" ohne Ladezeit schaltet
         int next = _items.IndexOf(it) + 1;
@@ -739,7 +777,7 @@ public sealed partial class MainWindow : Window
         }
         if (target < 0 || target >= _items.Count)
         {
-            StatusText.Text = delta > 0 ? "Ende der Liste." : "Anfang der Liste.";
+            StatusText.Text = delta > 0 ? Loc.T("End of list.", "Ende der Liste.") : Loc.T("Start of list.", "Anfang der Liste.");
             return;
         }
         StartPlay(_items[target], select: true);
@@ -770,16 +808,16 @@ public sealed partial class MainWindow : Window
     private void ToggleOutput_Click(object sender, RoutedEventArgs e)
     {
         _engine?.ToggleOutput();
-        OutputBtn.Content = _engine is { OutputVisible: true } ? "Ausgabe ausblenden" : "Ausgabe einblenden";
+        if (_view != null) UpdateOutputTexts(_view);
     }
 
     private void OnStateChanged()
     {
         if (_closed || _engine == null) return;
         bool paused = _engine.State == PlayState.Paused;
-        PauseLabel.Text = paused ? "Weiter" : "Pause";
+        PauseLabel.Text = paused ? Loc.T("Resume", "Weiter") : "Pause";
         PauseIcon.Glyph = paused ? "" : "";
-        NowText.Text = _engine.Current != null ? _engine.Current.Name : "Kein Medium aktiv";
+        NowText.Text = _engine.Current != null ? _engine.Current.Name : Loc.T("No item active", "Kein Medium aktiv");
         if (_engine.Current == null) ClearProgramTimes();
     }
 
@@ -865,7 +903,7 @@ public sealed partial class MainWindow : Window
         var it = _engine?.CueItem;
         if (it == null || _engine == null) return;
         double t = Timecode.SnapToFrame(_engine.CuePositionSec, it.FpsSafe);
-        if (t >= it.EndEff) { StatusText.Text = "Startzeit muss vor der Endzeit liegen."; return; }
+        if (t >= it.EndEff) { StatusText.Text = Loc.T("The start time must be before the end time.", "Startzeit muss vor der Endzeit liegen."); return; }
         it.StartSec = t;
         AfterTimingChange(it);
     }
@@ -875,7 +913,7 @@ public sealed partial class MainWindow : Window
         var it = _engine?.CueItem;
         if (it == null || _engine == null) return;
         double t = Timecode.SnapToFrame(_engine.CuePositionSec, it.FpsSafe);
-        if (t <= it.StartSec) { StatusText.Text = "Endzeit muss nach der Startzeit liegen."; return; }
+        if (t <= it.StartSec) { StatusText.Text = Loc.T("The end time must be after the start time.", "Endzeit muss nach der Startzeit liegen."); return; }
         it.EndSec = t >= it.Duration - 0.001 ? 0 : t;
         AfterTimingChange(it);
     }
@@ -893,6 +931,18 @@ public sealed partial class MainWindow : Window
     private void Cell_GotFocus(object sender, RoutedEventArgs e)
     {
         if (sender is TextBox tb) tb.SelectAll();
+    }
+
+    /// <summary>"Once"/"Einmal" beschriften. Neu auswählen, weil das geschlossene Feld den alten Text behielte.</summary>
+    private void ModeCell_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ComboBox cb || cb.Items[(int)LoopMode.Once] is not ComboBoxItem once) return;
+        var text = Loc.T("Once", "Einmal");
+        if (Equals(once.Content, text)) return;
+        int selected = cb.SelectedIndex;
+        cb.SelectedIndex = -1;
+        once.Content = text;
+        cb.SelectedIndex = selected;
     }
 
     private void ModeCell_SelectionChanged(object sender, SelectionChangedEventArgs e)

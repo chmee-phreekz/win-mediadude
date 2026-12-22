@@ -32,7 +32,7 @@
                     </Grid.ColumnDefinitions>
 
                     <Button Grid.Column="0" Tag="{x:Bind}" Click="RowPlay_Click" Width="38" Height="36" Padding="0"
-                            ToolTipService.ToolTip="Dieses Medium auf die Ausgabe schalten">
+                            ToolTipService.ToolTip="{x:Bind h:UiText.RowPlayTip}">
                         <FontIcon Glyph="&#xE768;" FontSize="14"/>
                     </Button>
 
@@ -53,9 +53,9 @@
 
                     <ComboBox Grid.Column="7" Tag="{x:Bind}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                               SelectedIndex="{x:Bind ModeIndex, Mode=OneWay}"
-                              SelectionChanged="ModeCell_SelectionChanged">
+                              Loaded="ModeCell_Loaded" SelectionChanged="ModeCell_SelectionChanged">
                         <ComboBoxItem Content="Loop"/>
-                        <ComboBoxItem Content="Einmal"/>
+                        <ComboBoxItem Content="Once"/>
                     </ComboBox>
 
                     <ComboBox Grid.Column="8" Tag="{x:Bind}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
@@ -78,7 +78,7 @@
                     <StackPanel Grid.Column="11" Spacing="6" VerticalAlignment="Center">
                         <TextBox Tag="{x:Bind}" TextAlignment="Center" FontFamily="Consolas"
                                  Text="{x:Bind VolumeText, Mode=OneWay}"
-                                 ToolTipService.ToolTip="Wert eingeben oder Mausrad (±0,5 dB)"
+                                 ToolTipService.ToolTip="{x:Bind h:UiText.LevelTip}"
                                  GotFocus="Cell_GotFocus" LostFocus="VolCell_LostFocus" KeyDown="VolCell_KeyDown"
                                  PointerWheelChanged="VolCell_PointerWheelChanged"/>
                         <Grid Height="5" Margin="6,0">
@@ -103,7 +103,7 @@
                             VerticalAlignment="Center" IsEnabled="{x:Bind HasAudio, Mode=OneWay}"
                             Background="{x:Bind h:UiConv.MuteBackground(Muted), Mode=OneWay}"
                             Content="{x:Bind MuteText, Mode=OneWay}"
-                            ToolTipService.ToolTip="Audiospur dieses Mediums stummschalten"/>
+                            ToolTipService.ToolTip="{x:Bind h:UiText.MuteTip}"/>
                 </Grid>
             </DataTemplate>
         </Grid.Resources>
@@ -138,7 +138,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="VORSCHAU · PREVIEW – GEWÄHLTES MEDIUM" Style="{StaticResource CardHeaderStyle}"/>
+                    <TextBlock Text="{x:Bind h:UiText.PreviewHeader}" Style="{StaticResource CardHeaderStyle}"/>
 
                     <Grid Grid.Row="1" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -148,7 +148,7 @@
 
                         <StackPanel Spacing="6">
                             <Button x:Name="CuePlayBtn" HorizontalAlignment="Stretch" Height="44" Click="CuePlay_Click"
-                                    ToolTipService.ToolTip="Preview abspielen / pausieren">
+                                    ToolTipService.ToolTip="{x:Bind h:UiText.CuePlayTip}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon x:Name="CuePlayIcon" Glyph="&#xE768;" FontSize="14"/>
                                     <TextBlock x:Name="CuePlayLabel" Text="Play"/>
@@ -160,20 +160,20 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button HorizontalAlignment="Stretch" Click="CueStepBack_Click"
-                                        ToolTipService.ToolTip="1 Frame zurück">
+                                        ToolTipService.ToolTip="{x:Bind h:UiText.FrameBackTip}">
                                     <FontIcon Glyph="&#xE76B;" FontSize="13"/>
                                 </Button>
                                 <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CueStepFwd_Click"
-                                        ToolTipService.ToolTip="1 Frame vor">
+                                        ToolTipService.ToolTip="{x:Bind h:UiText.FrameForwardTip}">
                                     <FontIcon Glyph="&#xE76C;" FontSize="13"/>
                                 </Button>
                             </Grid>
-                            <Button Content="Zum Start" HorizontalAlignment="Stretch" Click="CueGoStart_Click"/>
-                            <Button Content="Zum Ende" HorizontalAlignment="Stretch" Click="CueGoEnd_Click"/>
-                            <Button Content="Start setzen" HorizontalAlignment="Stretch" Click="CueSetStart_Click"
-                                    ToolTipService.ToolTip="Aktuelle Preview-Position als Startzeit übernehmen"/>
-                            <Button Content="Ende setzen" HorizontalAlignment="Stretch" Click="CueSetEnd_Click"
-                                    ToolTipService.ToolTip="Aktuelle Preview-Position als Endzeit übernehmen"/>
+                            <Button Content="{x:Bind h:UiText.GoToStart}" HorizontalAlignment="Stretch" Click="CueGoStart_Click"/>
+                            <Button Content="{x:Bind h:UiText.GoToEnd}" HorizontalAlignment="Stretch" Click="CueGoEnd_Click"/>
+                            <Button Content="{x:Bind h:UiText.SetStart}" HorizontalAlignment="Stretch" Click="CueSetStart_Click"
+                                    ToolTipService.ToolTip="{x:Bind h:UiText.SetStartTip}"/>
+                            <Button Content="{x:Bind h:UiText.SetEnd}" HorizontalAlignment="Stretch" Click="CueSetEnd_Click"
+                                    ToolTipService.ToolTip="{x:Bind h:UiText.SetEndTip}"/>
                         </StackPanel>
 
                         <Grid x:Name="CueCell" Grid.Column="1" SizeChanged="CueCell_SizeChanged" RowSpacing="6">
@@ -201,7 +201,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="ProgramHeader" Text="AUSGABE · PROGRAM" Style="{StaticResource CardHeaderStyle}"/>
+                    <TextBlock x:Name="ProgramHeader" Text="PROGRAM" Style="{StaticResource CardHeaderStyle}"/>
 
                     <Grid Grid.Row="1" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -212,10 +212,10 @@
                         <StackPanel Spacing="6">
                             <Button x:Name="PlayBtn" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
                                     Height="60" Click="Play_Click"
-                                    ToolTipService.ToolTip="Gewähltes Medium auf die Ausgabe schalten">
+                                    ToolTipService.ToolTip="{x:Bind h:UiText.PlayTip}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE768;" FontSize="16"/>
-                                    <TextBlock Text="Abspielen" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{x:Bind h:UiText.Play}" FontSize="15" FontWeight="SemiBold"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="PauseBtn" HorizontalAlignment="Stretch" Height="44" Click="Pause_Click">
@@ -236,20 +236,20 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button HorizontalAlignment="Stretch" Height="44" Click="Prev_Click"
-                                        ToolTipService.ToolTip="Zurück (Presenter: Bild auf / Pfeil links)">
+                                        ToolTipService.ToolTip="{x:Bind h:UiText.PreviousTip}">
                                     <FontIcon Glyph="&#xE76B;" FontSize="14"/>
                                 </Button>
                                 <Button Grid.Column="1" HorizontalAlignment="Stretch" Height="44" Click="Next_Click"
-                                        ToolTipService.ToolTip="Weiter (Presenter: Bild ab / Pfeil rechts)">
+                                        ToolTipService.ToolTip="{x:Bind h:UiText.NextTip}">
                                     <FontIcon Glyph="&#xE76C;" FontSize="14"/>
                                 </Button>
                             </Grid>
-                            <Button x:Name="OutputBtn" Content="Ausgabe ausblenden" HorizontalAlignment="Stretch"
+                            <Button x:Name="OutputBtn" Content="Hide output" HorizontalAlignment="Stretch"
                                     Margin="0,12,0,0" Click="ToggleOutput_Click"/>
                             <Button HorizontalAlignment="Stretch" Click="Settings_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE713;" FontSize="14"/>
-                                    <TextBlock Text="Einstellungen"/>
+                                    <TextBlock Text="{x:Bind h:UiText.Settings}"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -281,7 +281,7 @@
                             </Grid>
                             <TextBlock x:Name="NowText" Grid.Row="3" HorizontalAlignment="Center"
                                        Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"
-                                       Text="Kein Medium aktiv"/>
+                                       Text="No item active"/>
                         </Grid>
                     </Grid>
                 </Grid>
@@ -294,19 +294,19 @@
             <Button Click="AddFiles_Click">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE710;" FontSize="14"/>
-                    <TextBlock Text="Medien hinzufügen"/>
+                    <TextBlock Text="{x:Bind h:UiText.AddMedia}"/>
                 </StackPanel>
             </Button>
             <Button Click="Remove_Click">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE74D;" FontSize="14"/>
-                    <TextBlock Text="Entfernen"/>
+                    <TextBlock Text="{x:Bind h:UiText.Remove}"/>
                 </StackPanel>
             </Button>
-            <Button Click="MoveUp_Click" ToolTipService.ToolTip="Nach oben"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
-            <Button Click="MoveDown_Click" ToolTipService.ToolTip="Nach unten"><FontIcon Glyph="&#xE74B;" FontSize="14"/></Button>
+            <Button Click="MoveUp_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveUpTip}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
+            <Button Click="MoveDown_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveDownTip}"><FontIcon Glyph="&#xE74B;" FontSize="14"/></Button>
             <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
-                       Text="Dateien oder Ordner in das Fenster ziehen · Zeilen per Drag &amp; Drop umsortieren · Werte direkt in der Tabelle ändern"/>
+                       Text="{x:Bind h:UiText.ListHint}"/>
         </StackPanel>
 
         <!-- ============ Medienliste (volle Breite) ============ -->
@@ -337,15 +337,15 @@
                             <ColumnDefinition Width="72"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="2" Text="Name" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="3" Text="Länge" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="3" Text="{x:Bind h:UiText.ColumnLength}" Style="{StaticResource HeaderCellStyle}"/>
                         <TextBlock Grid.Column="4" Text="Codec (V / A)" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="5" Text="Auflösung" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="5" Text="{x:Bind h:UiText.ColumnResolution}" Style="{StaticResource HeaderCellStyle}"/>
                         <TextBlock Grid.Column="6" Text="Audio" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="7" Text="Wiedergabe" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="8" Text="Am Ende" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="7" Text="{x:Bind h:UiText.ColumnPlayback}" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="8" Text="{x:Bind h:UiText.ColumnAtEnd}" Style="{StaticResource HeaderCellStyle}"/>
                         <TextBlock Grid.Column="9" Text="Start" HorizontalAlignment="Center" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="10" Text="Ende" HorizontalAlignment="Center" Style="{StaticResource HeaderCellStyle}"/>
-                        <TextBlock Grid.Column="11" Text="Pegel (dB)" HorizontalAlignment="Center" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="10" Text="{x:Bind h:UiText.ColumnEnd}" HorizontalAlignment="Center" Style="{StaticResource HeaderCellStyle}"/>
+                        <TextBlock Grid.Column="11" Text="{x:Bind h:UiText.ColumnLevel}" HorizontalAlignment="Center" Style="{StaticResource HeaderCellStyle}"/>
                         <TextBlock Grid.Column="12" Text="Mute" Style="{StaticResource HeaderCellStyle}"/>
                     </Grid>
 
@@ -361,7 +361,7 @@
         </Border>
 
         <!-- ============ Statuszeile ============ -->
-        <TextBlock x:Name="StatusText" Grid.Row="4" Margin="20,8,16,12" Text="Bereit."
+        <TextBlock x:Name="StatusText" Grid.Row="4" Margin="20,8,16,12" Text="Ready."
                    Foreground="{StaticResource MutedBrush}"/>
     </Grid>
 </Window>
