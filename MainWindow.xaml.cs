@@ -258,6 +258,11 @@ public sealed partial class MainWindow : Window
         else if ((first == "OUT" || first == "OUTPUT") && parts.Count > 1 && int.TryParse(parts[1], out var n2)) { outNr = n2; parts.RemoveRange(0, 2); }
         if (parts.Count == 0) return "ERR empty";
 
+        // LIST ohne Output-Angabe liefert alle Listen, daher vor der Wahl des Ziel-Outputs
+        if (parts[0].Equals("LIST", StringComparison.OrdinalIgnoreCase))
+            return ListReply.Build(_channels.Select(c => (c.Number, (IReadOnlyList<MediaItem>)c.Items)).ToList(),
+                outNr, parts.Skip(1).ToArray());
+
         var target = outNr == 0 ? _channels.FirstOrDefault() : _channels.FirstOrDefault(c => c.Number == outNr);
         if (target == null) return outNr == 0 ? "ERR no output" : $"ERR unknown output {outNr}";
 

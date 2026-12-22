@@ -94,8 +94,10 @@ Send one text command per line. Commands are not case-sensitive. Each reply is o
 | `STATUS` | Returns `OK STATUS <state> <index> <count>` |
 | `POLL`, `TIME` | Returns the state and timecodes (see below) |
 | `OUTPUTS` | Lists the active outputs, e.g. `OK OUTPUTS 1,2` |
+| `LIST`, `LIST ALL` | Returns the media lists of all active outputs (see below) |
+| `LIST <n>`, `OUT<n> LIST` | Returns the media list of output *n* |
 
-Prefix a command with `OUT<n>` or `O<n>` to address an output, e.g. `OUT2 PLAY NEXT`. Without a prefix, the command goes to the first active output, normally output 1.
+Prefix a command with `OUT<n>` or `O<n>` to address an output, e.g. `OUT2 PLAY NEXT`. Without a prefix, the command goes to the first active output, normally output 1. The exception is `LIST`, which then returns all lists.
 
 `POLL` replies with fields separated by semicolons:
 
@@ -105,6 +107,21 @@ OK POLL PLAYING;3;12;00:00:12:05;00:01:00:00;00:00:47:20;film.mp4
 ```
 
 The state is `NONE`, `PLAYING`, `PAUSED` or `HELD` (stopped on the last frame). Times are relative to the item's start and end. When nothing is playing, the index is `0` and the times are `--:--:--:--`.
+
+`LIST` replies with file name, length and mode of every item, in list order:
+
+```
+OK LIST <output>;<count>|<name>;<length>;<mode>|<name>;<length>;<mode>
+OK LIST 1;2|film.mp4;00:01:00:00;ONCE|loop.mov;00:00:20:12;LOOP
+```
+
+With several outputs, the lists follow each other in the same line, separated by `||`. An empty list is returned as `<output>;0`:
+
+```
+OK LIST 1;1|film.mp4;00:01:00:00;ONCE||2;0
+```
+
+The length is the full length of the file, as in the **Länge** column, regardless of the item's start and end. The mode is `LOOP` or `ONCE`. File names can contain semicolons but never `|`, so split at `||`, then at `|`, and read the length and mode from the end of each entry. The position in the list is the number for `PLAY <n>`.
 
 **Bitfocus Companion:** add a Generic TCP/UDP connection with the player's IP address and port 9300, then send commands such as `PLAY NEXT` ending with `\n`.
 
@@ -124,7 +141,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | Path | Content |
 |---|---|
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
-| `Api/` | TCP server |
+| `Api/` | TCP server and `LIST` replies |
 | `Engine/` | Playback engine, output windows and output channels |
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
