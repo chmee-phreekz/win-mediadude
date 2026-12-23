@@ -13,7 +13,7 @@ namespace MediaPlayerRegie.Api;
 internal static class ListReply
 {
     /// <param name="prefixOutput">Output aus dem Präfix (OUT2 LIST), 0 = ohne Präfix.</param>
-    /// <param name="args">Alles nach LIST: leer, "ALL", "2", "OUT2" oder "OUT 2".</param>
+    /// <param name="args">Alles nach LIST: leer, "ALL", "0" (alle), "2", "OUT2" oder "OUT 2".</param>
     public static string Build(IReadOnlyList<(int Number, IReadOnlyList<MediaItem> Items)> outputs, int prefixOutput, string[] args)
     {
         if (outputs.Count == 0) return "ERR no output";
@@ -29,7 +29,6 @@ internal static class ListReply
                     : arg.StartsWith("OUT", StringComparison.Ordinal) ? arg[3..]
                     : arg.StartsWith("O", StringComparison.Ordinal) ? arg[1..] : arg;
                 if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out nr)) return "ERR argument";
-                if (nr == 0) return "ERR unknown output 0";
             }
         }
 

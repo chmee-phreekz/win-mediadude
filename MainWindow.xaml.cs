@@ -281,26 +281,39 @@ public sealed partial class MainWindow : Window
         var parts = line.Split(new[] { ' ', '\t', ':', '=' }, StringSplitOptions.RemoveEmptyEntries).ToList();
         if (parts.Count == 0) return "ERR empty";
 
-        // Output wählen: "OUT2 PLAY NEXT", "O2 PLAY 3" oder "OUT 2 PLAY NEXT"; ohne Präfix gilt Output 1
+        // Output wählen: "OUT2 PLAY NEXT", "O2 PLAY 3" oder "OUT 2 PLAY NEXT"; OUT0 = alle, ohne Präfix gilt Output 1
         int outNr = 0;
+        int given = parts.Count;
         var first = parts[0].ToUpperInvariant();
-        if (first == "OUTPUTS") return $"OK OUTPUTS {string.Join(",", _channels.Select(c => c.Number))}";
         var m = System.Text.RegularExpressions.Regex.Match(first, @"^(OUT|OUTPUT|O)(\d+)$");
         if (m.Success) { outNr = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); parts.RemoveAt(0); }
         else if ((first == "OUT" || first == "OUTPUT") && parts.Count > 1 && int.TryParse(parts[1], out var n2)) { outNr = n2; parts.RemoveRange(0, 2); }
         if (parts.Count == 0) return "ERR empty";
+        bool all = outNr == 0 && parts.Count < given;
+
+        if (parts[0].Equals("OUTPUTS", StringComparison.OrdinalIgnoreCase) && (all || parts.Count == given))
+            return $"OK OUTPUTS {string.Join(",", _channels.Select(c => c.Number))}";
 
         // LIST ohne Output-Angabe liefert alle Listen, daher vor der Wahl des Ziel-Outputs
         if (parts[0].Equals("LIST", StringComparison.OrdinalIgnoreCase))
             return ListReply.Build(_channels.Select(c => (c.Number, (IReadOnlyList<MediaItem>)c.Items)).ToList(),
                 outNr, parts.Skip(1).ToArray());
 
+        // Bei nur einem Output ist OUT0 dasselbe wie der Befehl ohne Präfix, auch in der Antwort
+        if (all && _channels.Count > 1) return ExecuteApiAll(parts.ToArray());
+
         var target = outNr == 0 ? _channels.FirstOrDefault() : _channels.FirstOrDefault(c => c.Number == outNr);
         if (target == null) return outNr == 0 ? "ERR no output" : $"ERR unknown output {outNr}";
 
+        return For(target, () => ExecuteApiCommand(parts.ToArray()));
+    }
+
+    /// <summary>Führt etwas mit diesem Output als Ziel aus, unabhängig vom gerade angezeigten.</summary>
+    private T For<T>(OutputChannel ch, Func<T> action)
+    {
         var saved = _ctx;
-        _ctx = target;
-        try { return ExecuteApiCommand(parts.ToArray()); }
+        _ctx = ch;
+        try { return action(); }
         finally { _ctx = saved; }
     }
 
@@ -751,12 +764,24 @@ public sealed partial class MainWindow : Window
     {
         if (_engine == null) return;
         if (select && !ReferenceEquals(Selected, it)) Select(it);   // lädt Preview und Standby-Deck vor
-        if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name; return; }
-        if (it.IsBusy) { StatusText.Text = Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name; return; }
-        it.IsMissing = false;
+        if (!CanPlay(it)) return;
         if (!_engine.Play(it)) { StatusText.Text = Loc.T("Playback failed: ", "Abspielen fehlgeschlagen: ") + it.Name; return; }
 
-        // nächstes Medium im Standby-Deck vorladen, damit "Weiter" ohne Ladezeit schaltet
+        PrerollAfter(it);
+    }
+
+    private bool CanPlay(MediaItem it)
+    {
+        if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name; return false; }
+        if (it.IsBusy) { StatusText.Text = Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name; return false; }
+        it.IsMissing = false;
+        return true;
+    }
+
+    /// <summary>Lädt das nächste Medium im Standby-Deck vor, damit "Weiter" ohne Ladezeit schaltet.</summary>
+    private void PrerollAfter(MediaItem it)
+    {
+        if (_engine == null) return;
         int next = _items.IndexOf(it) + 1;
         if (next > 0 && next < _items.Count && File.Exists(_items[next].Path)) _engine.Preroll(_items[next]);
     }
@@ -769,14 +794,19 @@ public sealed partial class MainWindow : Window
     /// <summary>Wie in PowerPoint: Weiter schaltet das nächste Medium der Liste auf die Ausgabe, Zurück das vorherige.</summary>
     private void Advance(int delta)
     {
-        if (_engine == null || _items.Count == 0) return;
+        if (AdvanceTarget(delta) is { } it) StartPlay(it, select: true);
+    }
 
-        var baseItem = _engine.Current;
+    /// <summary>Medium, auf das Weiter/Zurück schaltet; null am Ende bzw. Anfang der Liste.</summary>
+    private MediaItem? AdvanceTarget(int delta)
+    {
+        if (_engine == null || _items.Count == 0) return null;
+
+        var baseItem = _engine.Upcoming ?? _engine.Current;   // schnelles Weiter-Weiter zählt ab dem Medium, das gleich startet
         if (baseItem == null || ReferenceEquals(baseItem, Ctx?.SyncItem))
         {
             // noch nichts auf Sendung (oder nur der Sync-Test): erste Taste startet das gewählte (bzw. erste) Medium
-            StartPlay(Selected ?? _items[0], select: true);
-            return;
+            return Selected ?? _items[0];
         }
 
         int idx = _items.IndexOf(baseItem);
@@ -790,9 +820,9 @@ public sealed partial class MainWindow : Window
         if (target < 0 || target >= _items.Count)
         {
             StatusText.Text = delta > 0 ? Loc.T("End of list.", "Ende der Liste.") : Loc.T("Start of list.", "Anfang der Liste.");
-            return;
+            return null;
         }
-        StartPlay(_items[target], select: true);
+        return _items[target];
     }
 
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
