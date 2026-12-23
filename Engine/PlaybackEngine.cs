@@ -37,6 +37,7 @@ internal sealed class PlaybackEngine : IDisposable
     private Deck[] _decks = Array.Empty<Deck>();
     private Deck? _live;
     private Deck? _pendingTake;
+    private object? _together;                   // gemeinsamer Start, der das Standby-Deck gerade vorbereitet
     private DateTime _lastEnd = DateTime.MinValue;
     private DateTime _lastSync = DateTime.MinValue;
     private double _prevSpeed = 1.0;
@@ -225,7 +226,7 @@ internal sealed class PlaybackEngine : IDisposable
         // Loop, dessen Datei gerade überschrieben wird: abwarten, FileReplaced startet die neue Fassung
         if (wasLive && Current is { IsBusy: true, Mode: LoopMode.Loop }) return;
 
-        if (wasLive) Stop();
+        if (wasLive) StopCurrent();
         else if (wasPending) _pendingTake = null;
         else return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
 
@@ -241,7 +242,7 @@ internal sealed class PlaybackEngine : IDisposable
     public void Preroll(MediaItem? it)
     {
         var sb = Standby;
-        if (sb == null || _pendingTake != null) return;
+        if (sb == null || _pendingTake != null || _together != null) return;
         if (_swapPending) { _afterSwap = it; return; }   // Standby ist belegt, wird nach dem Wechsel nachgeholt
 
         if (it == null || ReferenceEquals(it, Current) || it.IsBusy || !File.Exists(it.Path))
@@ -366,6 +367,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         var sb = Standby;
         if (sb == null || _prev == null) return false;
+        CancelTogether();
         if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
         sb.Player.DrainEvents();
@@ -383,68 +385,122 @@ internal sealed class PlaybackEngine : IDisposable
     /// Startet auf jedem Output sein Medium, und zwar auf allen möglichst gleichzeitig: Erst laden alle pausiert vor,
     /// dann laufen sie kurz stumm und verdeckt an, und wenn überall wieder das erste Bild steht, starten sie zusammen.
     /// Der Anlauf weckt die Tongeräte: Ein ruhendes Gerät beginnt sonst deutlich später als die anderen, und das Bild
-    /// folgt dem Ton. Liefert false, wenn ein Output nicht bereit wurde; dann startet keiner, und die laufende
-    /// Wiedergabe bleibt unberührt.
+    /// folgt dem Ton. Bis zum Start bleibt die laufende Wiedergabe unberührt.
     /// </summary>
-    public static async Task<bool> PlayTogether(IReadOnlyList<(PlaybackEngine Engine, MediaItem Item)> starts, TimeSpan timeout)
+    /// <param name="timeout">Höchstdauer je Schritt (Laden, Anlaufen, Zurückspringen).</param>
+    /// <param name="allOrNone">true = wird ein Output nicht bereit, startet keiner (Ergebnis false).
+    /// false = die übrigen starten gemeinsam, und dieser Output startet für sich, sobald er kann.</param>
+    public static async Task<bool> PlayTogether(IReadOnlyList<(PlaybackEngine Engine, MediaItem Item)> starts, TimeSpan timeout, bool allOrNone = true)
     {
-        foreach (var (engine, item) in starts) engine.PrepareTogether(item);
+        var token = new object();
+        var group = starts.ToList();
+        foreach (var (engine, item) in group) engine.PrepareTogether(item, token);
 
-        var wait = Stopwatch.StartNew();
+        // Ein späterer Befehl (Start, Stop) nimmt dem Output das Kennzeichen weg und hat damit Vorrang
+        bool Mine(PlaybackEngine e) => ReferenceEquals(e._together, token);
+
         async Task<bool> All(Func<Deck, bool> reached)
         {
+            var wait = Stopwatch.StartNew();
             while (true)
             {
-                // Hat ein anderer Befehl das Standby-Deck übernommen oder ist das Laden gescheitert, hat er Vorrang
-                if (wait.Elapsed > timeout || starts.Any(s => !ReferenceEquals(s.Engine.Standby?.Item, s.Item))) return false;
-                if (starts.All(s => reached(s.Engine.Standby!))) return true;
+                bool late = wait.Elapsed > timeout;
+                var lost = group.Where(s => !Mine(s.Engine) || !ReferenceEquals(s.Engine.Standby?.Item, s.Item)
+                                            || (late && !reached(s.Engine.Standby!))).ToList();
+                if (lost.Count > 0 && allOrNone) return false;
+                foreach (var s in lost)
+                {
+                    group.Remove(s);
+                    if (!Mine(s.Engine)) continue;
+                    s.Engine.CancelTogether();
+                    if (!s.Item.IsBusy && File.Exists(s.Item.Path)) s.Engine.Play(s.Item);   // meldet auch Ladefehler
+                }
+                if (group.Count == 0) return false;
+                if (group.All(s => reached(s.Engine.Standby!))) return true;
                 await Task.Delay(20);
             }
         }
 
+        // Standbilder haben keine laufende Zeit und keinen Ton, sie brauchen keinen Anlauf
+        static bool Runs(Deck d) => d.Item is { IsImage: false };
+        static double RunUp(Deck d) => Math.Min(0.2, (d.Item!.EndEff - d.Item.StartSec) / 2);
+
         bool ready = await All(d => d.FrameReady);
         if (ready)
         {
-            foreach (var (engine, _) in starts) engine.Standby!.Player.SetProperty("mute", "yes");
-            foreach (var (engine, _) in starts) engine.Standby!.Player.SetProperty("pause", "no");
-            ready = await All(d => d.Player.GetDouble("time-pos") - d.FirstFrame > 0.2);
+            var decks = group.Select(s => s.Engine.Standby!).Where(Runs).ToList();
+            foreach (var d in decks) d.Player.SetProperty("mute", "yes");
+            foreach (var d in decks) d.Player.SetProperty("pause", "no");
+            ready = await All(d => !Runs(d) || d.Player.GetDouble("time-pos") - d.FirstFrame > RunUp(d));
         }
         if (ready)
         {
-            foreach (var (engine, item) in starts)
+            foreach (var d in group.Select(s => s.Engine.Standby!).Where(Runs))
             {
-                var d = engine.Standby!;
                 d.Player.SetProperty("pause", "yes");
                 d.Player.DrainEvents();
                 d.FrameReady = false;
                 d.Player.Command("seek", MpvPlayer.Num(d.FirstFrame), "absolute+exact");
-                d.Player.SetProperty("mute", item.Muted ? "yes" : "no");
+                d.Player.SetProperty("mute", d.Item!.Muted ? "yes" : "no");
             }
             ready = await All(d => d.FrameReady);
         }
         if (!ready)
         {
-            foreach (var (engine, item) in starts)
-                if (engine.Standby is { } sb && ReferenceEquals(sb.Item, item)) ClearDeck(sb);
+            foreach (var (engine, _) in group)
+                if (Mine(engine)) engine.CancelTogether();
             return false;
         }
 
         // Nur das Entpausieren zählt. Es wartet nicht auf mpv, damit ein Output den nächsten nicht aufhält;
         // alles Übrige (Program-Monitor laden, altes Deck leeren) kommt erst danach.
-        var decks = starts.Select(s => s.Engine.Standby!).ToList();
-        foreach (var d in decks) d.Player.CommandAsync("set", "pause", "no");
-        for (int i = 0; i < decks.Count; i++) starts[i].Engine._form?.ShowDeck(decks[i].Index);
-        for (int i = 0; i < decks.Count; i++) starts[i].Engine.CompleteTake(decks[i], running: true);
+        var takes = group.Select(s => (s.Engine, Deck: s.Engine.Standby!)).ToList();
+        foreach (var (_, d) in takes) d.Player.CommandAsync("set", "pause", "no");
+        foreach (var (engine, d) in takes) engine._form?.ShowDeck(d.Index);
+        foreach (var (engine, d) in takes)
+        {
+            engine._together = null;
+            engine.CompleteTake(d, running: true);
+        }
         return true;
     }
 
-    private void PrepareTogether(MediaItem item)
+    /// <summary>Medium, das gerade für einen gemeinsamen Start vorbereitet wird.</summary>
+    public MediaItem? Upcoming => _together != null ? Standby?.Item : null;
+
+    private void PrepareTogether(MediaItem item, object token)
     {
         if (Standby is not { } sb) return;
+        CancelTogether();
+        _together = token;
         _pendingTake = null;
         _swapPending = false;
         _afterSwap = null;
+        if (ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item))
+        {
+            // Schon vorgeladen; nur der Pegel kann sich seither geändert haben
+            if (!item.IsImage) ApplyVolume(sb.Player, item.VolumeDb);
+            return;
+        }
         LoadDeck(sb, item, paused: true);
+    }
+
+    /// <summary>Bricht einen vorbereiteten gemeinsamen Start auf diesem Output ab. Das Deck kann schon angelaufen sein, daher leeren.</summary>
+    private void CancelTogether()
+    {
+        if (_together == null) return;
+        _together = null;
+        if (Standby is { } sb) ClearDeck(sb);
+    }
+
+    /// <summary>
+    /// Schickt Pause oder Fortsetzen ohne zu warten an die Ausgabe, damit mehrere Outputs gleichzeitig reagieren.
+    /// Den Zustand führt danach <see cref="TogglePause"/> nach.
+    /// </summary>
+    public void SendPause(bool pause)
+    {
+        if (State == (pause ? PlayState.Playing : PlayState.Paused) && !_reloadOnResume)
+            _out?.CommandAsync("set", "pause", pause ? "yes" : "no");
     }
 
     private void Configure(MpvPlayer p, MediaItem it, Deck deck, bool withAudio, bool paused)
@@ -581,7 +637,7 @@ internal sealed class PlaybackEngine : IDisposable
 
     private void PrepareSwap(MediaItem item)
     {
-        if (Standby is not { } sb || _pendingTake != null || item.IsBusy || !File.Exists(item.Path)) return;
+        if (Standby is not { } sb || _pendingTake != null || _together != null || item.IsBusy || !File.Exists(item.Path)) return;
         if (!_swapPending) _afterSwap = sb.Item;
         _swapPending = true;
         if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item))) LoadDeck(sb, item, paused: true);
@@ -630,6 +686,13 @@ internal sealed class PlaybackEngine : IDisposable
     }
 
     public void Stop()
+    {
+        CancelTogether();
+        StopCurrent();
+    }
+
+    /// <summary>Beendet nur das laufende Medium, etwa an seinem Ende; ein vorbereiteter gemeinsamer Start bleibt bestehen.</summary>
+    private void StopCurrent()
     {
         _pendingTake = null;
         _reloadOnResume = false;
@@ -698,7 +761,7 @@ internal sealed class PlaybackEngine : IDisposable
     public void FileLost(MediaItem it)
     {
         ReleaseFile(it);
-        if (ReferenceEquals(Current, it) && (_live is not { Loaded: true } || _out?.GetBool("idle-active") == true)) Stop();
+        if (ReferenceEquals(Current, it) && (_live is not { Loaded: true } || _out?.GetBool("idle-active") == true)) StopCurrent();
     }
 
     // ------------------------------------------------------------------ Preview (Cue)
@@ -822,19 +885,20 @@ internal sealed class PlaybackEngine : IDisposable
         if (it.IsImage)
         {
             if (it.Mode == LoopMode.Loop) { _imgBase = it.StartSec; _imgSw.Restart(); }
-            else if (it.EndAction == EndAction.Stop) Stop();
+            else if (it.EndAction == EndAction.Stop) StopCurrent();
             else { _imgSw.Reset(); _imgBase = it.EndEff; SetState(PlayState.Held); }
             return;
         }
 
         if (it.Mode == LoopMode.Loop)
         {
+            if (_together != null) return;   // wird gleich abgelöst; ein neuer Start hier bräche den gemeinsamen ab
             // Normalerweise loopt mpv selbst (Zeitleiste bzw. loop-file=inf). Das hier ist nur das Sicherheitsnetz.
             if (idle)
             {
                 if (it.IsBusy) return;                       // FileReplaced startet die neue Fassung
                 if (File.Exists(it.Path)) { Play(it); return; }
-                Stop();
+                StopCurrent();
                 Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
                 return;
             }
@@ -856,7 +920,7 @@ internal sealed class PlaybackEngine : IDisposable
 
         if (it.EndAction == EndAction.Stop)
         {
-            Stop(); // Ausgabe wird schwarz
+            StopCurrent(); // Ausgabe wird schwarz
         }
         else
         {
@@ -919,7 +983,7 @@ internal sealed class PlaybackEngine : IDisposable
         State = PlayState.None;
 
         var decks = _decks; var p = _prev; var c = _cue; var f = _form; var dq = _dispatcher;
-        _decks = Array.Empty<Deck>(); _live = null; _pendingTake = null;
+        _decks = Array.Empty<Deck>(); _live = null; _pendingTake = null; _together = null;
         _out = null; _prev = null; _cue = null; _form = null;
         CueItem = null;
 

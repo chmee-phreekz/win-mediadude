@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.11
+**Version:** 0.8.12
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -19,7 +19,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Output sync test**: starts a test clip on all outputs at the same time (see [Output sync test](#output-sync-test))
 - **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
 - **USB presenter support** for next and previous
-- **TCP API** for Bitfocus Companion and other controllers
+- **TCP API** for Bitfocus Companion and other controllers, for single outputs or [all outputs at once](#addressing-outputs)
 
 ## Requirements
 
@@ -94,7 +94,7 @@ The interface is in English by default. To switch to German, open **Settings** a
 
 Open **Settings** to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
 
-Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. Changes to the settings take effect after a restart, except for the language and the watch folder.
+Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs). Changes to the settings take effect after a restart, except for the language and the watch folder.
 
 ### Watch folder
 
@@ -140,7 +140,61 @@ Send one text command per line. Commands are not case-sensitive. Each reply is o
 | `LIST`, `LIST ALL` | Returns the media lists of all active outputs (see below) |
 | `LIST <n>`, `OUT<n> LIST` | Returns the media list of output *n* |
 
-Prefix a command with `OUT<n>` or `O<n>` to address an output, e.g. `OUT2 PLAY NEXT`. Without a prefix, the command goes to the first active output, normally output 1. The exception is `LIST`, which then returns all lists.
+Without a prefix, commands go to one output. See [Addressing outputs](#addressing-outputs) for the others.
+
+### Addressing outputs
+
+Every output has its own media list and its own playback. Put a prefix in front of any command to choose the output it goes to:
+
+| Prefix | Goes to | Example |
+|---|---|---|
+| none | The first active output, normally output 1 | `PLAY NEXT` |
+| `OUT1` to `OUT4` | This output only; the others are not affected | `OUT2 PLAY 3` |
+| `OUT0` | All active outputs | `OUT0 PLAY 3` |
+
+- **Spelling:** `OUT2`, `O2`, `OUTPUT2` and `OUT 2` are the same.
+- **Number:** the output number is the one in the settings and on the tabs above the media list. It is not the Windows display number. Which display an output uses is set in the settings.
+- **Selected tab:** the output shown in the control window does not matter.
+- **Inactive outputs:** `OUTPUTS` returns the active outputs. A command to any other output is answered with `ERR unknown output <n>`.
+- **Without a prefix:** `LIST` returns the lists of all outputs.
+
+Examples for a setup with three outputs:
+
+| Command | Result |
+|---|---|
+| `OUT1 PLAY 2` | Output 1 plays item 2 of its list |
+| `OUT3 PAUSE ON` | Output 3 pauses, outputs 1 and 2 keep playing |
+| `OUT2 POLL` | State and timecodes of output 2 |
+| `OUT0 PLAY 1` | Each output plays item 1 of its own list, all starting together |
+| `OUT0 STOP` | All outputs go black |
+
+#### All outputs with OUT0
+
+`OUT0` works with every command. Each output uses its own list, so `OUT0 PLAY 3` plays item 3 of list 1 on output 1, item 3 of list 2 on output 2, and so on.
+
+- **`PLAY`, `NEXT`, `PREV`:** all outputs load their item first and then start together. This takes slightly longer than on a single output; until then, the current items keep playing. An output that is not ready in time does not hold up the others and starts as soon as it can. A new `PLAY` or `STOP` replaces a start that is still being prepared.
+- **`PLAY` without a number:** paused outputs resume, the others play their selected (or first) item.
+- **`PAUSE`:** if at least one output is playing, all outputs pause. Otherwise all paused outputs resume, and outputs stopped on the last frame start again.
+- **End of the list:** with `NEXT` and `PREV`, an output that has no further item stays as it is.
+- **Only one active output:** `OUT0` behaves exactly like the command without a prefix, including the reply.
+
+The outputs are not kept in sync after the start (see [Output sync test](#output-sync-test)).
+
+With several outputs, `POLL`, `TIME` and `STATUS` return one entry per output, separated by `||` and starting with the output number:
+
+```
+OK POLL 1;PLAYING;3;12;00:00:12:05;00:01:00:00;00:00:47:20;film.mp4||2;NONE;0;5;--:--:--:--;--:--:--:--;--:--:--:--;
+OK STATUS 1 PLAYING 3 12||2 NONE 0 5
+```
+
+All other replies are the same as for a single output. If some outputs cannot start an item, the rest still play, and the reply names the ones that could not. It starts with `ERR` only if no output could:
+
+```
+OK PLAY 5||2;ERR index 5 (1-3)
+ERR 1;ERR index 9 (1-5)||2;ERR index 9 (1-3)
+```
+
+### Replies
 
 `POLL` replies with fields separated by semicolons:
 
@@ -166,7 +220,9 @@ OK LIST 1;1|film.mp4;00:01:00:00;ONCE||2;0
 
 The length is the full length of the file, as in the **Länge** column, regardless of the item's start and end. The mode is `LOOP` or `ONCE`. File names can contain semicolons but never `|`, so split at `||`, then at `|`, and read the length and mode from the end of each entry. The position in the list is the number for `PLAY <n>`.
 
-**Bitfocus Companion:** add a Generic TCP/UDP connection with the player's IP address and port 9300, then send commands such as `PLAY NEXT` ending with `\n`.
+### Bitfocus Companion
+
+Add a Generic TCP/UDP connection with the player's IP address and port 9300, then send commands such as `PLAY NEXT` ending with `\n`.
 
 ## Data files
 
@@ -184,6 +240,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | Path | Content |
 |---|---|
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
+| `MainWindow.ApiAll.cs` | API commands for all outputs (`OUT0`) |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `MainWindow.SyncTest.cs` | Output sync test in the settings |
 | `Api/` | TCP server and `LIST` replies |
@@ -204,6 +261,8 @@ Seamless loops have been measured on Linux with the playback engine, libmpv 0.37
 
 The common start of the sync test has been measured on Linux with the playback engine, two and four outputs in small windows, a reduced 480×270 version of the clip, software decoding and virtual audio devices. The outputs were at most one frame apart, also after the clip had looped. Real displays, HDMI audio and hardware decoding have not been tested.
 
+`OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
+
 When you first build and run it, check:
 
 - the complete build, including XAML
@@ -214,6 +273,7 @@ When you first build and run it, check:
 - changing the start, end or `Playback` of an item while it is looping
 - several outputs running at once, each with its own audio device
 - choosing a watch folder in the settings dialog
+- `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
 - copying large files into the watch folder, and that they only appear when complete
@@ -237,7 +297,7 @@ To run the test:
 4. Repeat after 10 and 60 minutes. The clip keeps looping after you close the settings. The difference right after the start is the start offset; any change after that is drift.
 5. Click **Stop test** in the settings, or play any other item.
 
-All outputs load the clip first and run it briefly, muted and out of sight, to wake up the audio devices. Then they start together. If one of them is not ready within 10 seconds, none starts. The outputs are not kept in sync after the start.
+All outputs load the clip first and run it briefly, muted and out of sight, to wake up the audio devices. Then they start together. If one of them does not get ready in time, none starts. The outputs are not kept in sync after the start.
 
 The clip does not appear in the media lists. In the API, `POLL` reports it with index `0`.
 
