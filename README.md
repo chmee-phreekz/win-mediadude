@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.10
+**Version:** 0.8.11
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -16,6 +16,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
 - **Seamless loops**: picture and sound repeat without a pause (see [Seamless loops](#seamless-loops))
 - **Watch folder**: files copied into a folder fill the media lists automatically
+- **Output sync test**: starts a test clip on all outputs at the same time (see [Output sync test](#output-sync-test))
 - **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
 - **USB presenter support** for next and previous
 - **TCP API** for Bitfocus Companion and other controllers
@@ -184,6 +185,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 |---|---|
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
+| `MainWindow.SyncTest.cs` | Output sync test in the settings |
 | `Api/` | TCP server and `LIST` replies |
 | `Engine/` | Playback engine, output windows, output channels and watch folder |
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
@@ -200,6 +202,8 @@ The C# code has been compiled on Linux with a stand-in for the code generated fr
 
 Seamless loops have been measured on Linux with the playback engine, libmpv 0.37 and software decoding, using short 720p H.264 clips at 25, 29.97 and 50 fps with AAC sound. Screen and sound recordings showed no held frame and no sound gap at the loop point. ProRes and WAV gave the same result with mpv alone, without the engine. Hardware decoding, 4K and Windows audio have not been tested.
 
+The common start of the sync test has been measured on Linux with the playback engine, two and four outputs in small windows, a reduced 480×270 version of the clip, software decoding and virtual audio devices. The outputs were at most one frame apart, also after the clip had looped. Real displays, HDMI audio and hardware decoding have not been tested.
+
 When you first build and run it, check:
 
 - the complete build, including XAML
@@ -210,13 +214,14 @@ When you first build and run it, check:
 - changing the start, end or `Playback` of an item while it is looping
 - several outputs running at once, each with its own audio device
 - choosing a watch folder in the settings dialog
+- starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
 - copying large files into the watch folder, and that they only appear when complete
 - deleting and replacing a file while it is playing, looping, paused, preloaded or shown in the preview
 
 ### Output sync test
 
-Each output runs on its own clock, and there is no command that starts several outputs together. This test shows how far apart they are.
+Each output runs on its own clock. This test shows how far apart the outputs are, right after a common start and over time.
 
 The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) is copied to `TestMedia` next to the executable. It shows:
 
@@ -224,13 +229,17 @@ The clip `TestMedia/Sync-Test_1080p50_20s.mp4` (1920×1080, 50 fps, 20 seconds) 
 - a ring of 50 segments, in which the white marker moves on by one segment per frame (20 ms)
 - a white flash of 2 frames and a 1 kHz beep of 50 ms on every full second, including 0
 
-To run the test with outputs 1 and 2:
+To run the test:
 
-1. Set both displays to 50 or 100 Hz. At other refresh rates, frames stay on screen for different lengths of time.
-2. Add the clip as the first item to the list of each output and set **Playback** to `Loop`.
-3. Send `PLAY 1` and `OUT2 PLAY 1` as close together as possible, for example from one Companion button.
-4. Film both displays in one shot in slow motion (240 fps) and compare the white markers in a still from the recording. Each segment of difference is 20 ms.
-5. Repeat after 10 and 60 minutes. The difference right after the start is the start offset; any change after that is drift.
+1. Set the displays to 50 or 100 Hz. At other refresh rates, frames stay on screen for different lengths of time.
+2. Open **Settings** and click **Start on all outputs** under **Output sync test**. The clip replaces whatever is playing on the active outputs, and hidden outputs are shown. The main display is not used.
+3. Film the displays in one shot in slow motion (240 fps) and compare the white markers in a still from the recording. Each segment of difference is 20 ms.
+4. Repeat after 10 and 60 minutes. The clip keeps looping after you close the settings. The difference right after the start is the start offset; any change after that is drift.
+5. Click **Stop test** in the settings, or play any other item.
+
+All outputs load the clip first and run it briefly, muted and out of sight, to wake up the audio devices. Then they start together. If one of them is not ready within 10 seconds, none starts. The outputs are not kept in sync after the start.
+
+The clip does not appear in the media lists. In the API, `POLL` reports it with index `0`.
 
 The result includes the delay of the displays themselves. Swap the displays to tell the two apart. `POLL` is only suitable for a rough check, because the outputs are queried one after another.
 
