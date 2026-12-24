@@ -2,9 +2,9 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
-using MediaPlayerRegie.Helpers;
+using AvMultiCue.Helpers;
 
-namespace MediaPlayerRegie.Models;
+namespace AvMultiCue.Models;
 
 public enum LoopMode { Loop, Once }
 public enum EndAction { Stop, Pause }

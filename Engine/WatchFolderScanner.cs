@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Engine;
+namespace AvMultiCue.Engine;
 
 /// <param name="Stamp">null = Metadaten gerade nicht lesbar.</param>
 /// <param name="Stable">Größe und Änderungszeit sind seit dem vorigen Durchlauf unverändert.</param>

@@ -5,18 +5,46 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace MediaPlayerRegie.Models;
+namespace AvMultiCue.Models;
 
 internal static class AppPaths
 {
-    public static string Dir
+    private const string AppFolder = "av-multi-cue";
+    /// <summary>Datenordner bis v0.8.15, als die App noch "Media Player Regie" hieß.</summary>
+    private const string OldAppFolder = "MediaPlayerRegie";
+
+    private static readonly Lazy<string> _dir = new(() =>
+        ResolveDir(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
+
+    public static string Dir => _dir.Value;
+
+    /// <summary>
+    /// Übernimmt beim ersten Start unter neuem Namen Einstellungen und Listen aus dem alten Ordner.
+    /// Es wird kopiert, der alte Ordner bleibt unverändert. Klappt das nicht, läuft die App mit dem alten Ordner weiter.
+    /// </summary>
+    internal static string ResolveDir(string appData)
     {
-        get
+        var dir = Path.Combine(appData, AppFolder);
+        var old = Path.Combine(appData, OldAppFolder);
+        if (!Directory.Exists(dir) && Directory.Exists(old))
         {
-            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MediaPlayerRegie");
-            Directory.CreateDirectory(d);
-            return d;
+            // Erst vollständig in einen Zwischenordner, damit ein Abbruch keine halbe Kopie als fertig hinterlässt.
+            var tmp = dir + ".tmp";
+            try
+            {
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
+                Directory.CreateDirectory(tmp);
+                foreach (var file in Directory.GetFiles(old, "*.json"))
+                    File.Copy(file, Path.Combine(tmp, Path.GetFileName(file)));
+                Directory.Move(tmp, dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (!Directory.Exists(dir)) return old;
+            }
         }
+        Directory.CreateDirectory(dir);
+        return dir;
     }
 
     public static string SettingsFile => Path.Combine(Dir, "settings.json");

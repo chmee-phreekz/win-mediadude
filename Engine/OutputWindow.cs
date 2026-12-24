@@ -1,8 +1,8 @@
 using System;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Native;
+using AvMultiCue.Helpers;
+using AvMultiCue.Native;
 
-namespace MediaPlayerRegie.Engine;
+namespace AvMultiCue.Engine;
 
 /// <summary>
 /// Reines Ausgabefenster: schwarz, rahmenlos, ohne Fokus, ohne jede Einblendung. Enthält zwei übereinanderliegende

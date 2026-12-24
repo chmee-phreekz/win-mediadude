@@ -4,12 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Engine;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
-using MediaPlayerRegie.Mpv;
+using AvMultiCue.Engine;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
+using AvMultiCue.Mpv;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 // Watchfolder: füllt die Listen der Outputs automatisch aus einem Ordner
 public sealed partial class MainWindow

@@ -1,10 +1,10 @@
-# Media Player Regie
+# av-multi-cue
 
 A Windows media player for live show control. It plays videos, audio files and still images from a media list to one or more fullscreen displays, while the operator keeps a separate control window with preview and program monitors.
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.14
+**Version:** 0.8.16
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -38,15 +38,15 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
    dotnet build -c Release -p:Platform=x64
    ```
 
-   In Visual Studio, open `MediaPlayerRegie.csproj` and select the **x64** platform.
+   In Visual Studio, open `av-multi-cue.csproj` and select the **x64** platform.
 
-The version number is set in `<Version>` in `MediaPlayerRegie.csproj` and shown in the title bar.
+The version number is set in `<Version>` in `av-multi-cue.csproj` and shown in the title bar.
 
 The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
 
 ## Getting started
 
-1. Connect the output display and start `MediaPlayerRegie.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
+1. Connect the output display and start `av-multi-cue.exe`. Output 1 automatically uses the first display that is not the main display. Without a second display, a test window opens instead.
 2. Drag files or folders into the window, or click **Add media**.
 3. Select an item to load it into the preview on the left.
 4. Click **Play** to send it to the output on the right.
@@ -243,7 +243,7 @@ Add a Generic TCP/UDP connection with the player's IP address and port 9300, the
 
 ## Data files
 
-Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
+Settings, lists and logs are stored in `%AppData%\av-multi-cue`:
 
 | File | Content |
 |---|---|
@@ -251,6 +251,8 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | `playlist.json` | Media list of output 1 |
 | `playlist2.json` to `playlist4.json` | Media lists of outputs 2 to 4 |
 | `error.log` | Error messages |
+
+Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\MediaPlayerRegie`. On the first start under the new name, settings and lists are copied from there. The old folder is left unchanged.
 
 ## Project structure
 
@@ -283,9 +285,12 @@ The common start of the sync test has been measured on Linux with the playback e
 
 The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
 
+Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
+
 When you first build and run it, check:
 
 - the complete build, including XAML
+- the first start under the new name: settings and all media lists from `%AppData%\MediaPlayerRegie` are there
 - the position of the video monitors with display scaling and several displays
 - switching between items without flashes or black frames
 - stopping, pausing and looping at the configured start and end times
