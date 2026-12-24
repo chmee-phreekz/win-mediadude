@@ -122,6 +122,12 @@
                 <FontIcon Glyph="&#xE714;" FontSize="14"/>
                 <TextBlock Text="{x:Bind h:UiText.AppTitle}" FontSize="12"/>
             </StackPanel>
+            <!-- Steht ruhig in der Fenstermitte, solange der Watchfolder eingeschaltet ist -->
+            <Border x:Name="WatchBadge" Visibility="Collapsed" IsHitTestVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#FFB020" CornerRadius="8" Padding="18,4,18,5">
+                <TextBlock Text="WATCHFOLDER ACTIVE" Foreground="Black" FontSize="15" FontWeight="Bold" CharacterSpacing="40"/>
+            </Border>
         </Grid>
 
         <!-- ============ Oben: Preview | Program ============ -->
