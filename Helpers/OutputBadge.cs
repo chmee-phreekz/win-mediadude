@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace MediaPlayerRegie.Helpers;
+namespace AvMultiCue.Helpers;
 
 /// <summary>Farbige Nummer eines Outputs. Oberfläche und Einstellungen zeigen dieselbe Farbe, damit die Zuordnung sofort klar ist.</summary>
 internal static class OutputBadge

@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
-using MediaPlayerRegie.Models;
-using MediaPlayerRegie.Native;
+using AvMultiCue.Models;
+using AvMultiCue.Native;
 
-namespace MediaPlayerRegie.Engine;
+namespace AvMultiCue.Engine;
 
 /// <summary>Ein Output: eigenes Ausgabefenster/Display, eigene Wiedergabe-Engine, eigene Medienliste, eigener HDMI-Ton.</summary>
 internal sealed class OutputChannel

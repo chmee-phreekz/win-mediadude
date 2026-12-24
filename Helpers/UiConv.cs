@@ -3,7 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace MediaPlayerRegie.Helpers;
+namespace AvMultiCue.Helpers;
 
 /// <summary>Funktionen für x:Bind (Farben/Werte abhängig vom Medium).</summary>
 public static class UiConv

@@ -5,12 +5,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Api;
-using MediaPlayerRegie.Engine;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
-using MediaPlayerRegie.Mpv;
-using MediaPlayerRegie.Native;
+using AvMultiCue.Api;
+using AvMultiCue.Engine;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
+using AvMultiCue.Mpv;
+using AvMultiCue.Native;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -24,7 +24,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.System;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 internal sealed record Choice(string Label, string Value);
 

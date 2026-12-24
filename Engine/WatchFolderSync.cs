@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Engine;
+namespace AvMultiCue.Engine;
 
 /// <summary>Was der Abgleich von einem Output braucht. Alle Aufrufe kommen auf dem UI-Thread.</summary>
 internal interface IWatchTarget

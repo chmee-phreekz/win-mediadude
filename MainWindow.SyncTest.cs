@@ -2,15 +2,15 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Engine;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
-using MediaPlayerRegie.Mpv;
+using AvMultiCue.Engine;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
+using AvMultiCue.Mpv;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 // Sync-Test: startet den mitgelieferten Testclip aus den Einstellungen auf allen aktiven Outputs gemeinsam
 public sealed partial class MainWindow

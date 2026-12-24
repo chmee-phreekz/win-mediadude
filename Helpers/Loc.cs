@@ -1,4 +1,4 @@
-namespace MediaPlayerRegie.Helpers;
+namespace AvMultiCue.Helpers;
 
 /// <summary>Sprache der Oberfläche: Englisch ist Standard, Deutsch wählbar. TCP-Antworten und Logs sind davon unabhängig.</summary>
 public static class Loc

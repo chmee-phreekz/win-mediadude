@@ -5,9 +5,9 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Api;
+namespace AvMultiCue.Api;
 
 /// <summary>
 /// Einfacher TCP-Textserver für Bitfocus Companion (Generic TCP). Befehle zeilenweise (Abschluss CR, LF oder CRLF;

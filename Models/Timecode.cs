@@ -1,6 +1,6 @@
 using System;
 
-namespace MediaPlayerRegie.Models;
+namespace AvMultiCue.Models;
 
 /// <summary>Timecode hh:mm:ss:ff (Non-Drop, Basis = gerundete Framerate).</summary>
 internal static class Timecode

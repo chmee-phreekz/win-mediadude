@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Api;
+namespace AvMultiCue.Api;
 
 /// <summary>
 /// Antwort auf LIST: "OK LIST &lt;Output&gt;;&lt;Anzahl&gt;|&lt;Datei&gt;;&lt;Länge&gt;;&lt;Modus&gt;|...", mehrere Outputs durch "||" getrennt.

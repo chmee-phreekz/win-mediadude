@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using MediaPlayerRegie.Engine;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
-using MediaPlayerRegie.Mpv;
-using MediaPlayerRegie.Native;
+using AvMultiCue.Engine;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
+using AvMultiCue.Mpv;
+using AvMultiCue.Native;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,7 +17,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 // Einstellungsdialog: eine Karte je Bereich, eine Kachel je Output
 public sealed partial class MainWindow

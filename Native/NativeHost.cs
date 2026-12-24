@@ -1,7 +1,7 @@
 using System;
-using MediaPlayerRegie.Helpers;
+using AvMultiCue.Helpers;
 
-namespace MediaPlayerRegie.Native;
+namespace AvMultiCue.Native;
 
 /// <summary>
 /// Natives Kindfenster im Hauptfenster. WinUI 3 hat kein HwndHost; deshalb wird das Fenster über einem

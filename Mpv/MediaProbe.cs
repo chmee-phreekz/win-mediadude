@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using MediaPlayerRegie.Helpers;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Helpers;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Mpv;
+namespace AvMultiCue.Mpv;
 
 /// <summary>Liest Dauer, Codecs, Auflösung und Audio-Vorhandensein über eine kurzlebige, unsichtbare mpv-Instanz.</summary>
 internal static class MediaProbe

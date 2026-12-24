@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using MediaPlayerRegie.Engine;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Engine;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 // TCP-API: Präfix OUT0 richtet einen Befehl an alle aktiven Outputs
 public sealed partial class MainWindow

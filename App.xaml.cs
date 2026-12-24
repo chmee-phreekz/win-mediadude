@@ -1,7 +1,7 @@
-using MediaPlayerRegie.Models;
+using AvMultiCue.Models;
 using Microsoft.UI.Xaml;
 
-namespace MediaPlayerRegie;
+namespace AvMultiCue;
 
 public partial class App : Application
 {

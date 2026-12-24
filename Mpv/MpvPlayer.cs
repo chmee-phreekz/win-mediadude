@@ -1,9 +1,9 @@
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using MediaPlayerRegie.Helpers;
+using AvMultiCue.Helpers;
 
-namespace MediaPlayerRegie.Mpv;
+namespace AvMultiCue.Mpv;
 
 /// <summary>Dünner, typisierter Wrapper um ein mpv-Handle.</summary>
 internal sealed class MpvPlayer : IDisposable

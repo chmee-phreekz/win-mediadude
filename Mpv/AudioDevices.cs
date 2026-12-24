@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using MediaPlayerRegie.Models;
+using AvMultiCue.Models;
 
-namespace MediaPlayerRegie.Mpv;
+namespace AvMultiCue.Mpv;
 
 /// <summary>Listet die Audio-Endpunkte (inkl. HDMI/DisplayPort der Grafikkarte) über eine kurzlebige mpv-Instanz.</summary>
 internal static class AudioDevices
