@@ -1,10 +1,12 @@
+<img src="Assets/av-multi-cue.svg" alt="av-multi-cue logo" width="96">
+
 # av-multi-cue
 
 A Windows media player for live show control. It plays videos, audio files and still images from a media list to one or more fullscreen displays, while the operator keeps a separate control window with preview and program monitors.
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.2
+**Version:** 0.9.3
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -327,7 +329,7 @@ Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\M
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
 | `Helpers/` | Colour, level and output number helpers for the UI, the identify image, and the English and German texts |
-| `Assets/` | "File removed" image |
+| `Assets/` | App logo (`.svg` and `.ico`) and "File removed" image |
 | `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
@@ -348,11 +350,14 @@ Playlists have been tested on Linux with the complete app on Uno Platform, the p
 
 The handling of deleted and changed files has been tested on Linux in the same way: deleting, moving away and restoring, overwriting, truncating and replacing files with unreadable data while they were playing, looping, paused, held or preloaded, in playlists, with `OUT0` on two outputs, and with the watch folder. Deleting an open file on Windows, disconnected drives and network shares have not been tested.
 
+The logo has been displayed in the title bar on Linux with Uno Platform, and the compiled executable contains the icon in all sizes. How Windows shows it in the taskbar and in Explorer has not been tested.
+
 Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
 
 When you first build and run it, check:
 
 - the complete build, including XAML
+- the app logo in the title bar, the taskbar and Alt+Tab, and on `av-multi-cue.exe` in Explorer
 - the first start under the new name: settings and all media lists from `%AppData%\MediaPlayerRegie` are there
 - the position of the video monitors with display scaling and several displays
 - switching between items without flashes or black frames

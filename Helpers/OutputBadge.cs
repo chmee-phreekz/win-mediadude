@@ -47,4 +47,24 @@ internal static class OutputBadge
             TextLineBounds = TextLineBounds.Tight
         }
     };
+
+    /// <summary>Logo der App: die vier Output-Quadrate im 2x2-Raster, wie in Assets/av-multi-cue.ico.</summary>
+    public static Grid CreateLogo(double size)
+    {
+        double square = size * 7 / 16, gap = size - 2 * square;
+        var logo = new Grid { Width = size, Height = size, RowSpacing = gap, ColumnSpacing = gap };
+        for (int i = 0; i < 2; i++)
+        {
+            logo.RowDefinitions.Add(new RowDefinition { Height = new GridLength(square) });
+            logo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(square) });
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            var tile = new Border { CornerRadius = new CornerRadius(square / 4), Background = Brush(i + 1) };
+            Grid.SetRow(tile, i / 2);
+            Grid.SetColumn(tile, i % 2);
+            logo.Children.Add(tile);
+        }
+        return logo;
+    }
 }

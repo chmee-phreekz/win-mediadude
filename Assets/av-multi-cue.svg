@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="av-multi-cue">
+  <rect x="0" y="0" width="116" height="116" rx="29" fill="#E03E3E"/>
+  <rect x="140" y="0" width="116" height="116" rx="29" fill="#2B9A48"/>
+  <rect x="0" y="140" width="116" height="116" rx="29" fill="#2F7BFF"/>
+  <rect x="140" y="140" width="116" height="116" rx="29" fill="#F5C518"/>
+</svg>
