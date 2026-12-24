@@ -8,6 +8,7 @@ using AvMultiCue.Engine;
 using AvMultiCue.Helpers;
 using AvMultiCue.Models;
 using AvMultiCue.Mpv;
+using Microsoft.UI.Xaml;
 
 namespace AvMultiCue;
 
@@ -22,6 +23,13 @@ public sealed partial class MainWindow
     private static bool IsMedia(string path) => MediaExt.Contains(Path.GetExtension(path).ToLowerInvariant());
 
     private void StartWatch()
+    {
+        RunWatch();
+        // Ein nicht erreichbarer Ordner ändert die Anzeige nicht: die Funktion bleibt eingeschaltet und wartet auf ihn
+        WatchBadge.Visibility = _watchCts != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RunWatch()
     {
         StopWatch();
         if (string.IsNullOrWhiteSpace(_settings.WatchFolder) || _channels.Count == 0) return;

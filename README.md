@@ -117,6 +117,8 @@ Use the tabs above the media list to switch between outputs. All outputs keep pl
 
 Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. The setting takes effect immediately. **Off** turns it off and leaves the lists as they are.
 
+While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber in the middle of the title bar. It does not blink, and it stays on if the folder is temporarily unavailable; the status line reports that.
+
 | Folder content | Result |
 |---|---|
 | No `Display1` to `Display4` subfolders | Media files in the folder itself fill the list of output 1 |
@@ -301,6 +303,7 @@ When you first build and run it, check:
 - **Restart for changes**: the app comes back with the new outputs, and the API answers again
 - the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
 - choosing a watch folder in the settings dialog
+- **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
