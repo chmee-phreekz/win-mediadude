@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.14
+**Version:** 0.8.15
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -116,6 +116,8 @@ Use the tabs above the media list to switch between outputs. All outputs keep pl
 ### Watch folder
 
 Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. The setting takes effect immediately. **Off** turns it off and leaves the lists as they are.
+
+While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber in the middle of the title bar. It does not blink, and it stays on if the folder is temporarily unavailable; the status line reports that.
 
 | Folder content | Result |
 |---|---|
@@ -296,6 +298,7 @@ When you first build and run it, check:
 - **Restart for changes**: the app comes back with the new outputs, and the API answers again
 - the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
 - choosing a watch folder in the settings dialog
+- **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
