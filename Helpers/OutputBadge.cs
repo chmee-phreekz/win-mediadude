@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -29,17 +30,19 @@ internal static class OutputBadge
     }
 
     /// <summary>Abgerundetes Quadrat mit fetter Zahl.</summary>
-    public static Border Create(int number, double size) => new()
+    public static Border Create(int number, double size) => Create(number, size, size, size * 0.58);
+
+    private static Border Create(int number, double width, double height, double fontSize) => new()
     {
-        Width = size,
-        Height = size,
-        CornerRadius = new CornerRadius(size / 4),
+        Width = width,
+        Height = height,
+        CornerRadius = new CornerRadius(height / 4),
         Background = Brush(number),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock
         {
             Text = number.ToString(),
-            FontSize = size * 0.58,
+            FontSize = fontSize,
             FontWeight = FontWeights.Bold,
             Foreground = new SolidColorBrush((number - 1) % Colors.Length == 3 ? DarkText : LightText),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -47,4 +50,24 @@ internal static class OutputBadge
             TextLineBounds = TextLineBounds.Tight
         }
     };
+
+    /// <summary>Logo der App: vier Output-Felder in 16:9 mit Zahl im 2x2-Raster, wie in Assets/av-multi-cue.svg.</summary>
+    public static Grid CreateLogo(double tileHeight)
+    {
+        double tileWidth = Math.Round(tileHeight * 16 / 9), gap = Math.Round(tileHeight * 0.18);
+        var logo = new Grid { RowSpacing = gap, ColumnSpacing = gap };
+        for (int i = 0; i < 2; i++)
+        {
+            logo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            logo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            var tile = Create(i + 1, tileWidth, tileHeight, tileHeight * 0.85);
+            Grid.SetRow(tile, i / 2);
+            Grid.SetColumn(tile, i % 2);
+            logo.Children.Add(tile);
+        }
+        return logo;
+    }
 }

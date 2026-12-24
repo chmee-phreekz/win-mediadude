@@ -60,6 +60,10 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        AppLogo.Child = OutputBadge.CreateLogo(13);
+        // Taskleiste und Alt+Tab; ohne die Datei startet die App trotzdem
+        try { AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "av-multi-cue.ico")); }
+        catch (Exception ex) { AppPaths.Log("Icon: " + ex.Message); }
         try { SystemBackdrop = new MicaBackdrop(); } catch (Exception ex) { AppPaths.Log("Mica: " + ex.Message); }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1500, 980));
 
