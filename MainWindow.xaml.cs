@@ -141,6 +141,7 @@ public sealed partial class MainWindow : Window
         StartApi();
         if (watchError != null) StatusText.Text += " · " + watchError;
         StartWatch();
+        _ = FileLoop();
     }
 
     /// <summary>Reiter mit farbiger Nummer; der gewählte ist in der Farbe des Outputs getönt.</summary>
@@ -406,8 +407,8 @@ public sealed partial class MainWindow : Window
                         return $"OK POLL {state};0;{count};--:--:--:--;--:--:--:--;--:--:--:--;";
 
                     double fps = cur.FpsSafe;
-                    double total = Math.Max(0.001, cur.EndEff - cur.StartSec);
-                    double elapsed = Math.Clamp(_engine.PositionSec - cur.StartSec, 0, total);
+                    double total = Math.Max(0.001, _engine.CurrentEnd - _engine.CurrentStart);
+                    double elapsed = Math.Clamp(_engine.PositionSec - _engine.CurrentStart, 0, total);
                     return $"OK POLL {state};{_items.IndexOf(cur) + 1};{count};" +
                            $"{Timecode.Format(elapsed, fps)};{Timecode.Format(total, fps)};" +
                            $"{Timecode.Format(Math.Max(0, total - elapsed), fps)};{cur.Name}";
@@ -583,7 +584,7 @@ public sealed partial class MainWindow : Window
         _view.Selected = it;
         _view.Engine.LoadCue(it);
         _view.Engine.Preroll(it);     // Standby-Deck vorladen -> sofortiger Start
-        ResetCueSlider(it);
+        ResetCueSlider(_view.Engine.CueItem);
     }
 
     private void MediaList_DragItemsStarting(object sender, DragItemsStartingEventArgs e) => _listDragging = true;
@@ -654,7 +655,14 @@ public sealed partial class MainWindow : Window
 
     private bool CanPlay(MediaItem it)
     {
-        if (!File.Exists(it.Path)) { it.IsMissing = true; StatusText.Text = Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name; return false; }
+        if (!File.Exists(it.Path))
+        {
+            // Startet trotzdem: Die Engine zeigt dafür das Ersatzbild "File removed"
+            it.IsBusy = false;
+            it.IsMissing = true;
+            StatusText.Text = Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name;
+            return true;
+        }
         if (it.IsBusy) { StatusText.Text = Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name; return false; }
         it.IsMissing = false;
         return true;
@@ -703,7 +711,8 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Nächstes abspielbares Medium in dieser Richtung; fehlende und gerade überschriebene Dateien werden übersprungen.
+    /// Nächstes Medium in dieser Richtung; gerade überschriebene Dateien werden übersprungen. Fehlende nicht, für sie
+    /// erscheint das Ersatzbild.
     /// Vorwärts geht es nach dem letzten beim ersten weiter, notfalls bis zum Ausgangspunkt selbst.
     /// </summary>
     private static MediaItem? Neighbour(IList<MediaItem> items, int index, int delta)
@@ -714,8 +723,8 @@ public sealed partial class MainWindow : Window
             if (i < 0) return null;
             var it = items[i % items.Count];
             if (it.IsBusy) continue;
-            it.IsMissing = !File.Exists(it.Path);
-            if (!it.IsMissing) return it;
+            if (!File.Exists(it.Path)) it.IsMissing = true;
+            return it;
         }
         return null;
     }
@@ -773,8 +782,8 @@ public sealed partial class MainWindow : Window
         if (cur != null)
         {
             double fps = cur.FpsSafe;
-            double total = Math.Max(0.001, cur.EndEff - cur.StartSec);
-            double elapsed = Math.Clamp(_engine.PositionSec - cur.StartSec, 0, total);
+            double total = Math.Max(0.001, _engine.CurrentEnd - _engine.CurrentStart);
+            double elapsed = Math.Clamp(_engine.PositionSec - _engine.CurrentStart, 0, total);
             ElapsedText.Text = Timecode.Format(elapsed, fps);
             TotalText.Text = Timecode.Format(total, fps);
             RemText.Text = Timecode.Format(Math.Max(0, total - elapsed), fps);

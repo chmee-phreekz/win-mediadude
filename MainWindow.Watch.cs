@@ -167,6 +167,15 @@ public sealed partial class MainWindow
             if (IsShown(item)) _w.ResetCueSlider(item);
         }
 
+        /// <summary>Die Datei ist gelöscht, der Eintrag bleibt in der Liste.</summary>
+        public void FileRemoved(MediaItem item)
+        {
+            _ch.Engine?.FileRemoved(item);
+            if (!ReferenceEquals(_ch.Selected, item)) return;
+            _ch.Engine?.LoadCue(item);
+            if (IsShown(item)) _w.ResetCueSlider(null);
+        }
+
         public void FileLost(MediaItem item)
         {
             _ch.Engine?.FileLost(item);

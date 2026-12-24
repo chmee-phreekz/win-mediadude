@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.1
+**Version:** 0.9.2
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -18,6 +18,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Playlists**: items can start the next one automatically, and the list repeats from the top (see [Playlists](#playlists))
 - **Seamless loops**: picture and sound repeat without a pause (see [Seamless loops](#seamless-loops))
 - **Watch folder**: files copied into a folder fill the media lists automatically
+- **Missing files**: a "File removed" image replaces files that have been deleted (see [Deleted and changed files](#deleted-and-changed-files))
 - **Output sync test**: starts a test clip on all outputs at the same time (see [Output sync test](#output-sync-test))
 - **Timecode** in `hh:mm:ss:ff`, with elapsed, total and remaining time
 - **USB presenter support** for next and previous
@@ -77,7 +78,8 @@ Set **At end** to `Next`, and the next item in the list starts automatically whe
 - **Mixing:** each item has its own setting. An item set to `Stop` or `Pause` ends the automatic run there, and an item with **Playback** set to `Loop` repeats until you move on.
 - **End of the list:** every "next" jumps from the last item to the first: `Next` in this column, the button, the presenter and the TCP commands `NEXT` and `PLAY NEXT`. "Previous" stops at the first item. In a list with only one item, "next" starts that item again.
 - **Stills** advance after their display duration.
-- **Skipped items:** missing files and files that are being replaced are skipped. The automatic change also skips files that cannot be loaded. If nothing can be played, the output goes black.
+- **Missing files** are not skipped: the "File removed" image is shown for 5 seconds, then the list continues (see [Deleted and changed files](#deleted-and-changed-files)).
+- **Skipped items:** files that are being replaced are skipped. The automatic change also skips files that cannot be loaded. If nothing can be played, the output goes black.
 - **Selection:** the automatic change leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The arrow in the list shows the item on the output.
 - **Transition:** the next item is loaded about 5 seconds before the end. The change is a hard cut; the last frame may stay on screen for a moment.
 - **Older versions:** version 0.8.18 and earlier cannot read lists that contain `Next` and start with an empty list instead. Back up the [data files](#data-files) before going back.
@@ -92,6 +94,28 @@ Items set to `Loop` repeat without a held frame or a gap in the sound, also with
 - **Lists from older versions:** an item may loop with a short pause until the player has read the missing file details in the background.
 - **Sound:** the end of the clip must fit its beginning. The player does not crossfade.
 - **Decoding:** looping videos use hardware decoding with a copy to main memory, and decode up to one second ahead. This needs more memory than normal playback, especially in 4K.
+
+### Deleted and changed files
+
+The player checks the files of all lists about once a second, with or without the watch folder.
+
+**Deleted, moved or renamed files:** the item turns red and stays in the list. In its place, the output shows an image with a yellow exclamation mark and the text "File removed" on black.
+
+| Situation | Result |
+|---|---|
+| Playing | The image replaces the picture and sound about 1 to 2 seconds after the file was deleted |
+| Started while the file is missing | The image appears instead of the item, also with `NEXT`, `PLAY <n>`, `OUT0` and in playlists |
+| Paused, or holding the last frame | The current picture stays; the image appears when you resume |
+| Selected | The image appears in the preview |
+
+- **Duration:** the image stays for 5 seconds. Then the item's **At end** setting applies: `Stop`, `Pause` or `Next`. With **Playback** set to `Loop`, it stays until you play something else or the file is back.
+- **File is back:** the item is available again. A loop that shows the image returns to the file by itself.
+- **Drive or network share unavailable:** a running item is not interrupted while the player can still read it. If it ends early for this reason, the image appears.
+- **API:** `POLL` and `STATUS` report the item as usual. While the image is shown, the times refer to the image.
+
+The image is `Assets\File-removed.png` next to the executable. You can replace it with your own PNG of the same name.
+
+**Changed files** (same name): the item keeps its settings, and length and format are read again as soon as the file is complete. A running loop then switches to the new version; an item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early. Until the file is complete, the item cannot be started. If the new version is unreadable, the item turns red, and the output keeps its last picture or goes black, depending on the item's settings.
 
 ### Keyboard and USB presenter
 
@@ -159,8 +183,8 @@ While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber 
 
 - **Order:** new files are sorted in alphanumerically, so `2.mp4` comes before `10.mp4`. Items you have moved by hand stay where they are, and items from other folders remain in the list.
 - **Copying:** a file appears once it has been copied completely, usually after 2 to 3 seconds.
-- **Deleting:** the item disappears from the list. If it is playing, it continues from the open file and is removed when it is no longer on the output.
-- **Replacing** (same file name): the item keeps its settings. A running loop switches to the new version from its start as soon as copying is complete; a paused loop does so when you resume. An item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early.
+- **Deleting:** the item disappears from the list. If it is playing, the "File removed" image replaces it, and the item is removed when it is no longer on the output.
+- **Replacing** (same file name) works as described in [Deleted and changed files](#deleted-and-changed-files). A paused loop switches to the new version when you resume.
 - **Unreadable files** are skipped and recorded in `error.log`. If a replacement is unreadable, the item turns red.
 - **Folder unavailable** (for example, a disconnected drive): the lists stay unchanged until it is back.
 - **Remove** only removes the item from the list. It returns if the file changes, is copied in again, or the watch folder is switched on again.
@@ -294,6 +318,7 @@ Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\M
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window and API commands |
 | `MainWindow.Settings.cs` | Settings dialog, identify and restart |
 | `MainWindow.ApiAll.cs` | API commands for all outputs (`OUT0`) |
+| `MainWindow.Files.cs` | Checks the files of all lists for deletion and changes |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `MainWindow.SyncTest.cs` | Output sync test in the settings |
 | `Api/` | TCP server and `LIST` replies |
@@ -302,6 +327,7 @@ Up to version 0.8.15 the app was called Media Player Regie and used `%AppData%\M
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
 | `Helpers/` | Colour, level and output number helpers for the UI, the identify image, and the English and German texts |
+| `Assets/` | "File removed" image |
 | `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
@@ -319,6 +345,8 @@ The common start of the sync test has been measured on Linux with the playback e
 The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. So did switching the watch folder on and off, the `--watchfolder` parameter, and its state after a normal start and after **Restart for changes**, with dummy test files and a stand-in for the media analysis. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
 
 Playlists have been tested on Linux with the complete app on Uno Platform, the playback engine, libmpv and small clips, without video windows, sound or hardware decoding: automatic changes, the jump from the last item to the first, stills, missing and broken files, and `NEXT`, `PREV` and `OUT0 NEXT` over TCP. A preloaded item started within a few milliseconds after the player had detected the end, which it checks every 40 ms. Windows, HDMI audio and 4K have not been tested.
+
+The handling of deleted and changed files has been tested on Linux in the same way: deleting, moving away and restoring, overwriting, truncating and replacing files with unreadable data while they were playing, looping, paused, held or preloaded, in playlists, with `OUT0` on two outputs, and with the watch folder. Deleting an open file on Windows, disconnected drives and network shares have not been tested.
 
 Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
 
@@ -345,7 +373,9 @@ When you first build and run it, check:
 - starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode
 - copying large files into the watch folder, and that they only appear when complete
-- deleting and replacing a file while it is playing, looping, paused, preloaded or shown in the preview
+- deleting a file in Explorer while it is playing, looping, paused, preloaded or shown in the preview: Windows allows it, and the "File removed" image appears full screen
+- replacing a file in the same situations, with and without the watch folder
+- disconnecting a USB drive or network share while a file from it is playing
 
 ### Output sync test
 
