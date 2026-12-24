@@ -600,6 +600,12 @@ public sealed partial class MainWindow : Window
         if (it == null) return;
         if (_engine?.Current == it) _engine.Stop();
         _watchSync?.Ignore(it);
+
+        // Auswahl rückt auf den folgenden Eintrag, am Listenende auf den vorherigen. Vor dem Entfernen,
+        // sonst fällt sie kurz auf "nichts" und die Preview wird zwischendurch geleert.
+        int i = _items.IndexOf(it);
+        var next = i + 1 < _items.Count ? _items[i + 1] : i > 0 ? _items[i - 1] : null;
+        if (next != null) Select(next);
         _items.Remove(it);
         SavePlaylist();
         StatusText.Text = Loc.T($"{_items.Count} items", $"{_items.Count} Medien");

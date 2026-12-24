@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.9.0
+**Version:** 0.9.1
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -67,6 +67,8 @@ Edit values directly in the table:
 | Mute | Mutes the item's audio |
 
 Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+
+**Remove** takes the selected item out of the list and selects the one after it, or the previous one if it was the last. Click it repeatedly to clear a list from any point. Removing the item that is on the output stops playback.
 
 ### Playlists
 
@@ -337,6 +339,7 @@ When you first build and run it, check:
 - starting with `--watchfolder "<path>" enable` from a shortcut or the Task Scheduler, and starting without it: the watch folder is off
 - **Restart for changes** with the watch folder on: it is on again afterwards
 - **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
+- clicking **Remove** several times in a row: the next item is highlighted and shown in the preview each time
 - a playlist with **At end** set to `Next`: the changes between items, the jump from the last item to the first, and sound over HDMI
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
