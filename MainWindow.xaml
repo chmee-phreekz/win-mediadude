@@ -117,11 +117,25 @@
         </Grid.RowDefinitions>
 
         <!-- ============ Titelleiste ============ -->
-        <Grid x:Name="TitleBar" Grid.Row="0" Height="44">
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="18,0" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE714;" FontSize="14"/>
-                <TextBlock Text="{x:Bind h:UiText.AppTitle}" FontSize="12"/>
-            </StackPanel>
+        <Grid Grid.Row="0" Height="44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <!-- Fenster-Buttons (138) und Abstand davor, damit niemand statt der Einstellungen Schließen trifft -->
+                <ColumnDefinition Width="202"/>
+            </Grid.ColumnDefinitions>
+            <!-- Ziehfläche des Fensters. Das Zahnrad liegt daneben, denn in der Ziehfläche bekäme es keine Klicks. -->
+            <Grid x:Name="TitleBar" Background="Transparent">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="18,0" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE714;" FontSize="14"/>
+                    <TextBlock Text="{x:Bind h:UiText.AppTitle}" FontSize="12"/>
+                </StackPanel>
+            </Grid>
+            <Button Grid.Column="1" Width="40" Height="34" Padding="0" VerticalAlignment="Center" Click="Settings_Click"
+                    ToolTipService.ToolTip="{x:Bind h:UiText.Settings}"
+                    AutomationProperties.Name="{x:Bind h:UiText.Settings}">
+                <FontIcon Glyph="&#xE713;" FontSize="16"/>
+            </Button>
         </Grid>
 
         <!-- ============ Oben: Preview | Program ============ -->
@@ -138,7 +152,10 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="{x:Bind h:UiText.PreviewHeader}" Style="{StaticResource CardHeaderStyle}"/>
+                    <Grid Height="22">
+                        <TextBlock Text="{x:Bind h:UiText.PreviewHeader}" VerticalAlignment="Center"
+                                   Style="{StaticResource CardHeaderStyle}"/>
+                    </Grid>
 
                     <Grid Grid.Row="1" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -201,7 +218,12 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="ProgramHeader" Text="PROGRAM" Style="{StaticResource CardHeaderStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <!-- farbige Nummer des gezeigten Outputs; gleiche Höhe wie die Kopfzeile der Preview -->
+                        <Border x:Name="ProgramBadge" Height="22"/>
+                        <TextBlock x:Name="ProgramHeader" Text="PROGRAM" VerticalAlignment="Center"
+                                   Style="{StaticResource CardHeaderStyle}"/>
+                    </StackPanel>
 
                     <Grid Grid.Row="1" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -246,12 +268,6 @@
                             </Grid>
                             <Button x:Name="OutputBtn" Content="Hide output" HorizontalAlignment="Stretch"
                                     Margin="0,12,0,0" Click="ToggleOutput_Click"/>
-                            <Button HorizontalAlignment="Stretch" Click="Settings_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE713;" FontSize="14"/>
-                                    <TextBlock Text="{x:Bind h:UiText.Settings}"/>
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
 
                         <Grid x:Name="ProgramCell" Grid.Column="1" SizeChanged="ProgramCell_SizeChanged" RowSpacing="6">
@@ -290,7 +306,8 @@
 
         <!-- ============ Listen-Werkzeuge ============ -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="16,14,16,8">
-            <SelectorBar x:Name="OutputBar" Margin="0,0,12,0" SelectionChanged="OutputBar_SelectionChanged"/>
+            <!-- Reiter der Outputs, werden beim Start im Code angelegt -->
+            <StackPanel x:Name="OutputBar" Orientation="Horizontal" Spacing="6" Margin="0,0,12,0"/>
             <Button Click="AddFiles_Click">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE710;" FontSize="14"/>
@@ -310,7 +327,7 @@
         </StackPanel>
 
         <!-- ============ Medienliste (volle Breite) ============ -->
-        <Border Grid.Row="3" Margin="16,0,16,0" Style="{StaticResource CardStyle}" Padding="8,8,8,8">
+        <Border x:Name="ListCard" Grid.Row="3" Margin="16,0,16,0" Style="{StaticResource CardStyle}" Padding="8,8,8,8">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto"
                           VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
                 <Grid MinWidth="1380">

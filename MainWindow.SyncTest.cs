@@ -59,21 +59,18 @@ public sealed partial class MainWindow
         if (SyncTestRunning) status.Text = Loc.T("The test is running.", "Der Test läuft.");
         Update();
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(stop, 1);
+        Grid.SetColumn(status, 2);
         row.Children.Add(start);
         row.Children.Add(stop);
-
-        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
-        panel.Children.Add(new TextBlock { Text = Loc.T("Output sync test", "Sync-Test der Outputs") });
-        panel.Children.Add(row);
-        panel.Children.Add(status);
-        panel.Children.Add(new TextBlock
-        {
-            Text = Loc.T("Starts the test clip with timecode, flash and beep on all active outputs at the same time and loops it. It replaces whatever is playing there and keeps running after you close the settings.", "Startet den Testclip mit Timecode, Blitz und Beep auf allen aktiven Outputs gleichzeitig und wiederholt ihn. Er ersetzt die laufende Wiedergabe und läuft weiter, wenn du die Einstellungen schließt."),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = muted
-        });
-        return panel;
+        row.Children.Add(status);
+        return SettingsSection("\uE895", Loc.T("Output sync test", "Sync-Test der Outputs"),
+            Loc.T("Starts the test clip with timecode, flash and beep on all active outputs at the same time and loops it. It replaces whatever is playing there and keeps running after you close the settings.", "Startet den Testclip mit Timecode, Blitz und Beep auf allen aktiven Outputs gleichzeitig und wiederholt ihn. Er ersetzt die laufende Wiedergabe und läuft weiter, wenn du die Einstellungen schließt."),
+            row);
     }
 
     /// <summary>Liefert den Text für die Statuszeile.</summary>

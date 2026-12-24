@@ -4,13 +4,14 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.12
+**Version:** 0.8.13
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
 ## Features
 
 - **Up to four independent outputs**, each with its own display, media list, preview, program monitor and audio device
+- **Colour-coded outputs**: the same red, green, blue or yellow number marks an output in the control window and in the settings
 - **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
 - **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
 - **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
@@ -92,7 +93,18 @@ The interface is in English by default. To switch to German, open **Settings** a
 
 ### Multiple outputs
 
-Open **Settings** to choose a display and an audio device for each output. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+Click the gear button at the top right to open **Settings**. Each output has its own tile, where you switch it on and choose its display and audio device. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+
+Each output has a fixed number and colour, which appear on its tile in the settings, on its tab and next to the program monitor. The frame of the media list has the same colour:
+
+| Output | Colour |
+|---|---|
+| 1 | Red |
+| 2 | Green |
+| 3 | Blue |
+| 4 | Yellow |
+
+A selected display or audio device that is currently missing is shown as **Not connected** and stays selected when you save.
 
 Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs). Changes to the settings take effect after a restart, except for the language and the watch folder.
 
@@ -239,7 +251,8 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 
 | Path | Content |
 |---|---|
-| `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window, settings dialog and API commands |
+| `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window and API commands |
+| `MainWindow.Settings.cs` | Settings dialog |
 | `MainWindow.ApiAll.cs` | API commands for all outputs (`OUT0`) |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `MainWindow.SyncTest.cs` | Output sync test in the settings |
@@ -248,7 +261,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
-| `Helpers/` | Colour and level helpers for the UI, and the English and German texts |
+| `Helpers/` | Colour, level and output number helpers for the UI, and the English and German texts |
 | `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
@@ -263,6 +276,8 @@ The common start of the sync test has been measured on Linux with the playback e
 
 `OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
 
+The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching an output on and saving the settings worked. The appearance on Windows may differ slightly.
+
 When you first build and run it, check:
 
 - the complete build, including XAML
@@ -272,6 +287,8 @@ When you first build and run it, check:
 - seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
 - changing the start, end or `Playback` of an item while it is looping
 - several outputs running at once, each with its own audio device
+- the gear button in the title bar: it reacts to clicks, keeps its distance from the window buttons, and the rest of the title bar still moves the window
+- the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
 - choosing a watch folder in the settings dialog
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
