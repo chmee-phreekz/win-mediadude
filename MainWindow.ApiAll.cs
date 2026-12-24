@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         return Reply(reply, errors);
     }
 
-    /// <summary>Am Ende seiner Liste bleibt ein Output stehen, wie beim einzelnen Befehl.</summary>
+    /// <summary>Jeder Output springt am Ende seiner Liste an den Anfang, wie beim einzelnen Befehl.</summary>
     private string AdvanceAll(string reply, int delta)
     {
         var errors = new List<string>();

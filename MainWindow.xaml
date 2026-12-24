@@ -64,6 +64,7 @@
                               SelectionChanged="EndActionCell_SelectionChanged">
                         <ComboBoxItem Content="Stop"/>
                         <ComboBoxItem Content="Pause"/>
+                        <ComboBoxItem Content="Next"/>
                     </ComboBox>
 
                     <TextBox Grid.Column="9" Tag="{x:Bind}" VerticalAlignment="Center" TextAlignment="Center"

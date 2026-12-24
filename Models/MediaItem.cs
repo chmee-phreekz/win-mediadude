@@ -7,7 +7,7 @@ using AvMultiCue.Helpers;
 namespace AvMultiCue.Models;
 
 public enum LoopMode { Loop, Once }
-public enum EndAction { Stop, Pause }
+public enum EndAction { Stop, Pause, Next }
 public enum PlayState { None, Playing, Paused, Held }
 
 /// <summary>Erkennungsmerkmal einer Dateifassung; ändert es sich, wurde die Datei ersetzt.</summary>
@@ -130,7 +130,7 @@ public sealed class MediaItem : INotifyPropertyChanged
     [JsonIgnore] public string AudioText => HasAudio ? Loc.T("Yes", "Ja") : Loc.T("No", "Nein");
     [JsonIgnore] public string ModeText => Mode == LoopMode.Loop ? "Loop" : Loc.T("Once", "Einmal");
     [JsonIgnore] public string EndActionText =>
-        Mode == LoopMode.Loop ? "–" : (EndAction == EndAction.Stop ? "Stop" : "Pause");
+        Mode == LoopMode.Loop ? "–" : EndAction.ToString();
     [JsonIgnore] public string StartText => Timecode.Format(StartSec, FpsSafe);
     [JsonIgnore] public string EndText => Timecode.Format(EndEff, FpsSafe);
     [JsonIgnore] public string VolumeText => string.Format(CultureInfo.InvariantCulture, "{0:+0.0;-0.0;0.0} dB", VolumeDb);
