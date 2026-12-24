@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.18
+**Version:** 0.9.0
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -14,7 +14,8 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 - **Colour-coded outputs**: the same red, green, blue or yellow number marks an output in the control window and in the settings
 - **Clean output**: borderless, black when idle, correct aspect ratio, no on-screen display or cursor
 - **A/B decks**: the next item is preloaded on a hidden deck to keep switching delays short
-- **Settings per item**: loop or play once, stop (black) or pause (last frame) at the end, start and end time, level from −12 to +12 dB, mute
+- **Settings per item**: loop or play once, stop (black), pause (last frame) or play the next item at the end, start and end time, level from −12 to +12 dB, mute
+- **Playlists**: items can start the next one automatically, and the list repeats from the top (see [Playlists](#playlists))
 - **Seamless loops**: picture and sound repeat without a pause (see [Seamless loops](#seamless-loops))
 - **Watch folder**: files copied into a folder fill the media lists automatically
 - **Output sync test**: starts a test clip on all outputs at the same time (see [Output sync test](#output-sync-test))
@@ -60,12 +61,24 @@ Edit values directly in the table:
 | Column | Meaning |
 |---|---|
 | Playback | `Loop` or `Once` |
-| At end | After playing once: `Stop` (black) or `Pause` (hold the last frame) |
+| At end | After playing once: `Stop` (black), `Pause` (hold the last frame) or `Next` (play the next item, see [Playlists](#playlists)) |
 | Start / End | Start and end time as `hh:mm:ss:ff` |
 | Level | Level in dB; type a value or use the mouse wheel (0.5 dB steps) |
 | Mute | Mutes the item's audio |
 
 Still images are shown for 10 seconds by default. Change **End** to set a shorter or longer duration. You can also set start and end from the current preview position with **Set start** and **Set end**.
+
+### Playlists
+
+Set **At end** to `Next`, and the next item in the list starts automatically when this one ends. After the last item, playback continues with the first. If all items are set to `Next`, the whole list runs in an endless loop.
+
+- **Mixing:** each item has its own setting. An item set to `Stop` or `Pause` ends the automatic run there, and an item with **Playback** set to `Loop` repeats until you move on.
+- **End of the list:** every "next" jumps from the last item to the first: `Next` in this column, the button, the presenter and the TCP commands `NEXT` and `PLAY NEXT`. "Previous" stops at the first item. In a list with only one item, "next" starts that item again.
+- **Stills** advance after their display duration.
+- **Skipped items:** missing files and files that are being replaced are skipped. The automatic change also skips files that cannot be loaded. If nothing can be played, the output goes black.
+- **Selection:** the automatic change leaves the selected item and the preview as they are, so you can prepare other items while the list runs. The arrow in the list shows the item on the output.
+- **Transition:** the next item is loaded about 5 seconds before the end. The change is a hard cut; the last frame may stay on screen for a moment.
+- **Older versions:** version 0.8.18 and earlier cannot read lists that contain `Next` and start with an empty list instead. Back up the [data files](#data-files) before going back.
 
 ### Seamless loops
 
@@ -82,7 +95,7 @@ Items set to `Loop` repeat without a held frame or a gap in the sound, also with
 
 | Key | Action |
 |---|---|
-| Page Down / Right arrow | Play the next item |
+| Page Down / Right arrow | Play the next item; after the last item, the first |
 | Page Up / Left arrow | Play the previous item |
 
 The control window must have focus. Arrow keys keep their normal function while you are editing a field.
@@ -164,8 +177,8 @@ Send one text command per line. Commands are not case-sensitive. Each reply is o
 |---|---|
 | `PLAY` | Resume if paused, otherwise play the selected (or first) item |
 | `PLAY <n>` | Play item *n*, counting from 1 |
-| `PLAY NEXT`, `NEXT` | Play the next item |
-| `PLAY PREV`, `PREV` | Play the previous item |
+| `PLAY NEXT`, `NEXT` | Play the next item; after the last item, the first |
+| `PLAY PREV`, `PREV` | Play the previous item; at the first item, nothing changes |
 | `PAUSE` | Toggle pause |
 | `PAUSE ON`, `PAUSE OFF` | Set pause explicitly |
 | `STOP` | Stop playback |
@@ -210,7 +223,7 @@ Examples for a setup with three outputs:
 - **`PLAY`, `NEXT`, `PREV`:** all outputs load their item first and then start together. This takes slightly longer than on a single output; until then, the current items keep playing. An output that is not ready in time does not hold up the others and starts as soon as it can. A new `PLAY` or `STOP` replaces a start that is still being prepared.
 - **`PLAY` without a number:** paused outputs resume, the others play their selected (or first) item.
 - **`PAUSE`:** if at least one output is playing, all outputs pause. Otherwise all paused outputs resume, and outputs stopped on the last frame start again.
-- **End of the list:** with `NEXT` and `PREV`, an output that has no further item stays as it is.
+- **End of the list:** with `NEXT`, each output jumps from the last item of its own list to the first. With `PREV`, an output that is at its first item stays as it is.
 - **Only one active output:** `OUT0` behaves exactly like the command without a prefix, including the reply.
 
 The outputs are not kept in sync after the start (see [Output sync test](#output-sync-test)).
@@ -303,6 +316,8 @@ The common start of the sync test has been measured on Linux with the playback e
 
 The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. So did switching the watch folder on and off, the `--watchfolder` parameter, and its state after a normal start and after **Restart for changes**, with dummy test files and a stand-in for the media analysis. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
 
+Playlists have been tested on Linux with the complete app on Uno Platform, the playback engine, libmpv and small clips, without video windows, sound or hardware decoding: automatic changes, the jump from the last item to the first, stills, missing and broken files, and `NEXT`, `PREV` and `OUT0 NEXT` over TCP. A preloaded item started within a few milliseconds after the player had detected the end, which it checks every 40 ms. Windows, HDMI audio and 4K have not been tested.
+
 Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
 
 When you first build and run it, check:
@@ -322,6 +337,7 @@ When you first build and run it, check:
 - starting with `--watchfolder "<path>" enable` from a shortcut or the Task Scheduler, and starting without it: the watch folder is off
 - **Restart for changes** with the watch folder on: it is on again afterwards
 - **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
+- a playlist with **At end** set to `Next`: the changes between items, the jump from the last item to the first, and sound over HDMI
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
 - switching the language while an item is playing: all labels change, and the `Playback` column still shows the right mode

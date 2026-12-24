@@ -47,6 +47,9 @@ internal sealed class PlaybackEngine : IDisposable
     private MediaItem? _afterSwap;               // vorgeladenes Medium, das dafür aus dem Standby weichen musste
     private readonly HashSet<string> _loopDataRequested = new(StringComparer.OrdinalIgnoreCase);
     private bool _reloadOnResume;                // Datei wurde ersetzt, während der Loop pausiert war
+    private MediaItem? _next;                    // "Am Ende: Next": Medium, das auf das laufende folgt
+    private readonly List<MediaItem> _nextFailed = new();   // ließ sich als Nachfolger nicht laden und wird übersprungen
+    private DateTime _lastNextCheck = DateTime.MinValue;
 
     /// <summary>Ein Ausgabe-Deck: eigener mpv-Player + eigenes Panel im Ausgabefenster.</summary>
     private sealed class Deck
@@ -78,6 +81,9 @@ internal sealed class PlaybackEngine : IDisposable
     public MediaItem? CueItem { get; private set; }
     public double CuePositionSec { get; private set; }
     public bool CuePlaying { get; private set; }
+
+    /// <summary>Liefert das nächste abspielbare Medium der Liste (nach dem letzten wieder das erste); null = keines.</summary>
+    public Func<MediaItem, MediaItem?>? NextOf { get; set; }
 
     public event Action? Ticked;
     public event Action? StateChanged;
@@ -221,6 +227,9 @@ internal sealed class PlaybackEngine : IDisposable
             return;
         }
 
+        bool wasNext = !wasLive && d.Item != null && ReferenceEquals(d.Item, _next);
+        if (wasNext) _nextFailed.Add(d.Item!);   // OnTick bzw. HandleEnd nimmt das Medium danach
+
         d.Item = null; d.Key = null; d.Loaded = false;
 
         // Loop, dessen Datei gerade überschrieben wird: abwarten, FileReplaced startet die neue Fassung
@@ -228,7 +237,7 @@ internal sealed class PlaybackEngine : IDisposable
 
         if (wasLive) StopCurrent();
         else if (wasPending) _pendingTake = null;
-        else return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
+        else if (!wasNext) return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
 
         Failed?.Invoke(Loc.T($"Playback failed: {name} ({MpvPlayer.ErrorString(error)})", $"Wiedergabe fehlgeschlagen: {name} ({MpvPlayer.ErrorString(error)})"));
     }
@@ -332,6 +341,7 @@ internal sealed class PlaybackEngine : IDisposable
         _live = d;
         _out = pl;
         _reloadOnResume = false;
+        ForgetNext();
         Current = item;
         PositionSec = item.StartSec;
         _lastEnd = DateTime.MinValue;
@@ -696,6 +706,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         _pendingTake = null;
         _reloadOnResume = false;
+        ForgetNext();
         CancelSwap();
         _out?.Command("stop");
         if (_live != null) { _live.Item = null; _live.Key = null; _live.Loaded = false; }
@@ -874,13 +885,62 @@ internal sealed class PlaybackEngine : IDisposable
             SyncPreview(pos);
         }
 
+        PrepareNext();
         Ticked?.Invoke();
+    }
+
+    // ------------------------------------------------------------------ Am Ende: Next
+
+    /// <summary>
+    /// Hält kurz vor dem Ende das folgende Medium im Standby bereit, auch wenn dort inzwischen ein anderes liegt
+    /// (Auswahl geändert) oder die Liste umsortiert wurde.
+    /// </summary>
+    private void PrepareNext()
+    {
+        if (Current is not { Mode: LoopMode.Once, EndAction: EndAction.Next } it || State != PlayState.Playing) return;
+        if (_pendingTake != null || _together != null || it.EndEff - PositionSec > 5) return;
+        if ((DateTime.UtcNow - _lastNextCheck).TotalMilliseconds < 500) return;
+        _lastNextCheck = DateTime.UtcNow;
+
+        _next = FindNext(it);
+        if (_next != null) Preroll(_next);
+    }
+
+    /// <summary>Schaltet am Ende auf das folgende Medium. Bis es bereit ist, bleibt das letzte Bild stehen.</summary>
+    private void PlayNext(MediaItem it)
+    {
+        if (_pendingTake != null || _together != null) return;   // ein anderer Start ist schon unterwegs und löst ab
+
+        _next = FindNext(it);
+        if (_next is not { } next || !Play(next))
+        {
+            StopCurrent();
+            Failed?.Invoke(Loc.T("No playable item follows.", "Kein abspielbares Medium folgt."));
+            return;
+        }
+        if (ReferenceEquals(Current, next) && NextOf?.Invoke(next) is { } afterNext) Preroll(afterNext);
+    }
+
+    /// <summary>null, wenn nichts abspielbar ist oder schon alle Kandidaten gescheitert sind.</summary>
+    private MediaItem? FindNext(MediaItem it)
+    {
+        var next = NextOf?.Invoke(_nextFailed.Count > 0 ? _nextFailed[^1] : it);
+        return next != null && _nextFailed.Contains(next) ? null : next;
+    }
+
+    private void ForgetNext()
+    {
+        _next = null;
+        _nextFailed.Clear();
+        _lastNextCheck = DateTime.MinValue;
     }
 
     private void HandleEnd(bool idle)
     {
         var it = Current;
         if (it == null) return;
+
+        if (it.Mode == LoopMode.Once && it.EndAction == EndAction.Next) { PlayNext(it); return; }
 
         if (it.IsImage)
         {

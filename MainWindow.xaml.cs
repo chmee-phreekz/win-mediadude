@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window
                 ch.CueHost.SetVisible(false);
                 ch.ProgHost.SetVisible(false);
                 ch.Engine = new PlaybackEngine(_settings, cfg, ch.Number, ch.ProgHost.Handle, ch.CueHost.Handle);
+                ch.Engine.NextOf = it => Neighbour(ch.Items, ch.Items.IndexOf(it), +1);
                 ch.Engine.Ticked += () => { if (ReferenceEquals(ch, _view)) OnTick(); };
                 ch.Engine.StateChanged += () => { if (ReferenceEquals(ch, _view)) OnStateChanged(); };
                 ch.Engine.Failed += m => DispatcherQueue.TryEnqueue(() => StatusText.Text = $"{ch.Title}: {m}");
@@ -657,8 +658,8 @@ public sealed partial class MainWindow : Window
     private void PrerollAfter(MediaItem it)
     {
         if (_engine == null) return;
-        int next = _items.IndexOf(it) + 1;
-        if (next > 0 && next < _items.Count && File.Exists(_items[next].Path)) _engine.Preroll(_items[next]);
+        int idx = _items.IndexOf(it);
+        if (idx >= 0 && Neighbour(_items, idx, +1) is { } next) _engine.Preroll(next);
     }
 
     // ------------------------------------------------------------------ Weiter / Zurück (USB-Presenter)
@@ -666,13 +667,16 @@ public sealed partial class MainWindow : Window
     private void Next_Click(object sender, RoutedEventArgs e) => Advance(+1);
     private void Prev_Click(object sender, RoutedEventArgs e) => Advance(-1);
 
-    /// <summary>Wie in PowerPoint: Weiter schaltet das nächste Medium der Liste auf die Ausgabe, Zurück das vorherige.</summary>
+    /// <summary>
+    /// Weiter schaltet das nächste Medium der Liste auf die Ausgabe, nach dem letzten wieder das erste.
+    /// Zurück schaltet das vorherige und bleibt am Anfang der Liste stehen.
+    /// </summary>
     private void Advance(int delta)
     {
         if (AdvanceTarget(delta) is { } it) StartPlay(it, select: true);
     }
 
-    /// <summary>Medium, auf das Weiter/Zurück schaltet; null am Ende bzw. Anfang der Liste.</summary>
+    /// <summary>Medium, auf das Weiter/Zurück schaltet; null am Anfang der Liste oder wenn nichts abspielbar ist.</summary>
     private MediaItem? AdvanceTarget(int delta)
     {
         if (_engine == null || _items.Count == 0) return null;
@@ -686,18 +690,28 @@ public sealed partial class MainWindow : Window
 
         int idx = _items.IndexOf(baseItem);
         if (idx < 0) idx = Math.Max(0, Selected != null ? _items.IndexOf(Selected) : 0);
-        int target = idx + delta;
-        while (target >= 0 && target < _items.Count && (_items[target].IsBusy || !File.Exists(_items[target].Path)))
+        var target = Neighbour(_items, idx, delta);
+        if (target == null)
+            StatusText.Text = delta > 0 ? Loc.T("No playable item in the list.", "Kein abspielbares Medium in der Liste.") : Loc.T("Start of list.", "Anfang der Liste.");
+        return target;
+    }
+
+    /// <summary>
+    /// Nächstes abspielbares Medium in dieser Richtung; fehlende und gerade überschriebene Dateien werden übersprungen.
+    /// Vorwärts geht es nach dem letzten beim ersten weiter, notfalls bis zum Ausgangspunkt selbst.
+    /// </summary>
+    private static MediaItem? Neighbour(IList<MediaItem> items, int index, int delta)
+    {
+        for (int n = 1; n <= items.Count; n++)
         {
-            if (!_items[target].IsBusy) _items[target].IsMissing = true;
-            target += delta;
+            int i = index + n * delta;
+            if (i < 0) return null;
+            var it = items[i % items.Count];
+            if (it.IsBusy) continue;
+            it.IsMissing = !File.Exists(it.Path);
+            if (!it.IsMissing) return it;
         }
-        if (target < 0 || target >= _items.Count)
-        {
-            StatusText.Text = delta > 0 ? Loc.T("End of list.", "Ende der Liste.") : Loc.T("Start of list.", "Anfang der Liste.");
-            return null;
-        }
-        return _items[target];
+        return null;
     }
 
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
