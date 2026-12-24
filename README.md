@@ -1,4 +1,4 @@
-<img src="Assets/av-multi-cue.svg" alt="av-multi-cue logo" width="96">
+<img src="Assets/av-multi-cue.svg" alt="av-multi-cue logo" width="160">
 
 # av-multi-cue
 
