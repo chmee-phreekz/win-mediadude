@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.13
+**Version:** 0.8.14
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -93,7 +93,7 @@ The interface is in English by default. To switch to German, open **Settings** a
 
 ### Multiple outputs
 
-Click the gear button at the top right to open **Settings**. Each output has its own tile, where you switch it on and choose its display and audio device. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
+Click the gear button at the right end of the bar above the media list to open **Settings**. Each output has its own tile, where you switch it on and choose its display and audio device. The main display is reserved for the control window. HDMI and DisplayPort audio appear as separate Windows audio devices. The app cannot tell which one belongs to which display, so assign them yourself.
 
 Each output has a fixed number and colour, which appear on its tile in the settings, on its tab and next to the program monitor. The frame of the media list has the same colour:
 
@@ -105,6 +105,11 @@ Each output has a fixed number and colour, which appear on its tile in the setti
 | 4 | Yellow |
 
 A selected display or audio device that is currently missing is shown as **Not connected** and stays selected when you save.
+
+Two buttons below the tiles help with the setup:
+
+- **Identify** shows a test image on every display in use, until you click the button again or close the settings. It shows the number and colour of the output, a white border, and 4:3 and 2.35:1 frames, all with 2-pixel lines. It follows the current selection, even before you save. If several outputs use the same display, all their numbers appear. Playback continues underneath. Test windows show no image.
+- **Restart for changes** saves the settings and restarts the app. If an item is active on an output, click a second time to confirm, because the restart interrupts all outputs.
 
 Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs). Changes to the settings take effect after a restart, except for the language and the watch folder.
 
@@ -252,7 +257,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | Path | Content |
 |---|---|
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Control window and API commands |
-| `MainWindow.Settings.cs` | Settings dialog |
+| `MainWindow.Settings.cs` | Settings dialog, identify and restart |
 | `MainWindow.ApiAll.cs` | API commands for all outputs (`OUT0`) |
 | `MainWindow.Watch.cs` | Connects the watch folder to the outputs |
 | `MainWindow.SyncTest.cs` | Output sync test in the settings |
@@ -261,7 +266,7 @@ Settings, lists and logs are stored in `%AppData%\MediaPlayerRegie`:
 | `Mpv/` | libmpv bindings, media analysis and audio device list |
 | `Models/` | Media items, timecode, settings and list storage |
 | `Native/` | Win32 windows that mpv renders into |
-| `Helpers/` | Colour, level and output number helpers for the UI, and the English and German texts |
+| `Helpers/` | Colour, level and output number helpers for the UI, the identify image, and the English and German texts |
 | `TestMedia/` | Test clip for the [output sync test](#output-sync-test) |
 
 WinUI 3 cannot embed native video windows. The preview and program monitors are therefore native child windows placed over the XAML layout, and they are hidden while a dialog is open.
@@ -276,7 +281,7 @@ The common start of the sync test has been measured on Linux with the playback e
 
 `OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
 
-The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching an output on and saving the settings worked. The appearance on Windows may differ slightly.
+The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
 
 When you first build and run it, check:
 
@@ -287,7 +292,8 @@ When you first build and run it, check:
 - seamless loops with hardware decoding, in particular 4K and clips that start in the middle of a file
 - changing the start, end or `Playback` of an item while it is looping
 - several outputs running at once, each with its own audio device
-- the gear button in the title bar: it reacts to clicks, keeps its distance from the window buttons, and the rest of the title bar still moves the window
+- **Identify** with several displays: the image fills the right display without a border or taskbar, stays above running playback, and disappears again
+- **Restart for changes**: the app comes back with the new outputs, and the API answers again
 - the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
 - choosing a watch folder in the settings dialog
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing

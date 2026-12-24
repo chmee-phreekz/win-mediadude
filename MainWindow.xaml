@@ -117,25 +117,11 @@
         </Grid.RowDefinitions>
 
         <!-- ============ Titelleiste ============ -->
-        <Grid Grid.Row="0" Height="44">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <!-- Fenster-Buttons (138) und Abstand davor, damit niemand statt der Einstellungen Schließen trifft -->
-                <ColumnDefinition Width="202"/>
-            </Grid.ColumnDefinitions>
-            <!-- Ziehfläche des Fensters. Das Zahnrad liegt daneben, denn in der Ziehfläche bekäme es keine Klicks. -->
-            <Grid x:Name="TitleBar" Background="Transparent">
-                <StackPanel Orientation="Horizontal" Spacing="10" Margin="18,0" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE714;" FontSize="14"/>
-                    <TextBlock Text="{x:Bind h:UiText.AppTitle}" FontSize="12"/>
-                </StackPanel>
-            </Grid>
-            <Button Grid.Column="1" Width="40" Height="34" Padding="0" VerticalAlignment="Center" Click="Settings_Click"
-                    ToolTipService.ToolTip="{x:Bind h:UiText.Settings}"
-                    AutomationProperties.Name="{x:Bind h:UiText.Settings}">
-                <FontIcon Glyph="&#xE713;" FontSize="16"/>
-            </Button>
+        <Grid x:Name="TitleBar" Grid.Row="0" Height="44">
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="18,0" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE714;" FontSize="14"/>
+                <TextBlock Text="{x:Bind h:UiText.AppTitle}" FontSize="12"/>
+            </StackPanel>
         </Grid>
 
         <!-- ============ Oben: Preview | Program ============ -->
@@ -305,26 +291,38 @@
         </Grid>
 
         <!-- ============ Listen-Werkzeuge ============ -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="16,14,16,8">
-            <!-- Reiter der Outputs, werden beim Start im Code angelegt -->
-            <StackPanel x:Name="OutputBar" Orientation="Horizontal" Spacing="6" Margin="0,0,12,0"/>
-            <Button Click="AddFiles_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE710;" FontSize="14"/>
-                    <TextBlock Text="{x:Bind h:UiText.AddMedia}"/>
-                </StackPanel>
+        <Grid Grid.Row="2" ColumnSpacing="20" Margin="16,14,16,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- Reiter der Outputs, werden beim Start im Code angelegt -->
+                <StackPanel x:Name="OutputBar" Orientation="Horizontal" Spacing="6" Margin="0,0,12,0"/>
+                <Button Click="AddFiles_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14"/>
+                        <TextBlock Text="{x:Bind h:UiText.AddMedia}"/>
+                    </StackPanel>
+                </Button>
+                <Button Click="Remove_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74D;" FontSize="14"/>
+                        <TextBlock Text="{x:Bind h:UiText.Remove}"/>
+                    </StackPanel>
+                </Button>
+                <Button Click="MoveUp_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveUpTip}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
+                <Button Click="MoveDown_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveDownTip}"><FontIcon Glyph="&#xE74B;" FontSize="14"/></Button>
+            </StackPanel>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                       TextTrimming="CharacterEllipsis" Text="{x:Bind h:UiText.ListHint}"/>
+            <Button Grid.Column="2" Width="44" Height="38" Padding="0" VerticalAlignment="Center" Click="Settings_Click"
+                    ToolTipService.ToolTip="{x:Bind h:UiText.Settings}"
+                    AutomationProperties.Name="{x:Bind h:UiText.Settings}">
+                <FontIcon Glyph="&#xE713;" FontSize="18"/>
             </Button>
-            <Button Click="Remove_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE74D;" FontSize="14"/>
-                    <TextBlock Text="{x:Bind h:UiText.Remove}"/>
-                </StackPanel>
-            </Button>
-            <Button Click="MoveUp_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveUpTip}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
-            <Button Click="MoveDown_Click" ToolTipService.ToolTip="{x:Bind h:UiText.MoveDownTip}"><FontIcon Glyph="&#xE74B;" FontSize="14"/></Button>
-            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
-                       Text="{x:Bind h:UiText.ListHint}"/>
-        </StackPanel>
+        </Grid>
 
         <!-- ============ Medienliste (volle Breite) ============ -->
         <Border x:Name="ListCard" Grid.Row="3" Margin="16,0,16,0" Style="{StaticResource CardStyle}" Padding="8,8,8,8">

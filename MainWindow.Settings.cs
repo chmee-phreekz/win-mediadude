@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using MediaPlayerRegie.Engine;
 using MediaPlayerRegie.Helpers;
@@ -10,6 +11,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -69,7 +71,7 @@ public sealed partial class MainWindow
 
     /// <summary>Kachel eines Outputs in seiner Farbe. <c>Read</c> liefert die gewählten Werte.</summary>
     private static (FrameworkElement View, Func<(string Screen, string Audio)> Read) BuildOutputTile(
-        int number, OutputConfig cfg, List<Choice> screens, List<Choice> audio)
+        int number, OutputConfig cfg, List<Choice> screens, List<Choice> audio, Action screenChanged)
     {
         bool used = cfg.Screen != "OFF";
         string title = $"Output {number}";
@@ -105,10 +107,47 @@ public sealed partial class MainWindow
             badge.Opacity = name.Opacity = toggle.IsOn ? 1 : 0.4;
             tile.Background = toggle.IsOn ? OutputBadge.Brush(number, 0x26) : new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF));
         }
-        toggle.Toggled += (_, _) => Update();
+        toggle.Toggled += (_, _) => { Update(); screenChanged(); };
+        screenBox.SelectionChanged += (_, _) => screenChanged();
         Update();
 
         return (tile, () => (toggle.IsOn ? ((Choice)screenBox.SelectedItem).Value : "OFF", ((Choice)audioBox.SelectedItem).Value));
+    }
+
+    // ------------------------------------------------------------------ Identify
+
+    private readonly List<IdentifyWindow> _identify = new();
+
+    /// <summary>Zeigt auf jedem Display die Nummern der Outputs, die nach der übergebenen Auswahl dort laufen. Liefert die Zahl der Displays.</summary>
+    private int ShowIdentify(IEnumerable<string> screens)
+    {
+        HideIdentify();
+        var byDisplay = screens
+            .Select((setting, i) => (Number: i + 1, Screen: setting == "OFF" ? null : PlaybackEngine.ResolveScreen(setting, i + 1)))
+            .Where(x => x.Screen != null)
+            .GroupBy(x => x.Screen!);
+        foreach (var display in byDisplay)
+        {
+            var w = new IdentifyWindow(display.Select(x => x.Number).ToList());
+            _identify.Add(w);   // vor dem Anzeigen, damit es auch nach einem Fehler geschlossen wird
+            w.ShowOn(display.Key);
+        }
+        return _identify.Count;
+    }
+
+    private void HideIdentify()
+    {
+        foreach (var w in _identify) w.Close();
+        _identify.Clear();
+    }
+
+    /// <summary>Startet die Anwendung neu. Erst nach dem Aufräumen, damit die neue Instanz Listen und API-Port frei vorfindet.</summary>
+    private void Restart()
+    {
+        Shutdown();
+        try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) { AppPaths.Log("Neustart: " + ex); }
+        Application.Current.Exit();
     }
 
     /// <summary>Watchfolder: Pfad eintippen oder auswählen, leer = aus.</summary>
@@ -184,7 +223,47 @@ public sealed partial class MainWindow
         };
         var languageChoices = new List<Choice> { new("English", Loc.English), new("Deutsch", Loc.GermanCode) };
 
-        var outputs = _settings.Outputs.Select((cfg, i) => BuildOutputTile(i + 1, cfg, screenChoices, audioChoices)).ToList();
+        // Identify folgt der Auswahl in den Kacheln, auch bevor sie gespeichert ist
+        var identify = new ToggleButton { Content = Loc.T("Identify", "Identifizieren") };
+        var restart = new Button { Content = Loc.T("Restart for changes", "Für Änderungen neu starten") };
+        var outputStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center };
+        var outputs = new List<(FrameworkElement View, Func<(string Screen, string Audio)> Read)>();
+
+        bool restartNow = false, restartAsked = false;
+
+        void UpdateIdentify()
+        {
+            restartAsked = false;
+            outputStatus.Text = "";
+            if (identify.IsChecked != true) { HideIdentify(); return; }
+            try
+            {
+                if (ShowIdentify(outputs.Select(o => o.Read().Screen)) == 0)
+                    outputStatus.Text = Loc.T("No active output has a connected display.", "Kein aktiver Output hat ein angeschlossenes Display.");
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log("Identify: " + ex);
+                outputStatus.Text = Loc.T("Identify failed: ", "Identifizieren fehlgeschlagen: ") + ex.Message;
+            }
+        }
+        identify.Click += (_, _) => UpdateIdentify();
+        for (int i = 0; i < _settings.Outputs.Count; i++)
+            outputs.Add(BuildOutputTile(i + 1, _settings.Outputs[i], screenChoices, audioChoices, UpdateIdentify));
+
+        var outputActions = new Grid { ColumnSpacing = 10 };
+        outputActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outputActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        outputActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(restart, 1);
+        Grid.SetColumn(outputStatus, 2);
+        outputActions.Children.Add(identify);
+        outputActions.Children.Add(restart);
+        outputActions.Children.Add(outputStatus);
+        var outputPanel = new StackPanel { Spacing = 16 };
+        outputPanel.Children.Add(Columns(columns, 12, outputs.Select(o => o.View).ToArray()));
+        outputPanel.Children.Add(outputActions);
+
         var (watchRow, watchBox) = BuildWatchFolderRow();
 
         var hwBox = ChoiceBox(Loc.T("Hardware acceleration", "Hardware-Beschleunigung"), hwChoices, _settings.HwDec);
@@ -203,7 +282,7 @@ public sealed partial class MainWindow
         var sections = new StackPanel { Spacing = 16, Padding = new Thickness(0, 0, 16, 0) };   // rechts Platz für die Bildlaufleiste
         sections.Children.Add(SettingsSection("\uE7F4", "Outputs",
             Loc.T("Display 1 is the main display with this window. Each output has its own display, media list and audio device (for example, the HDMI audio endpoint of that display).", "Display 1 ist das Hauptdisplay mit dieser Oberfläche. Jeder Output hat ein eigenes Display, eine eigene Medienliste und einen eigenen Tonausgang (z. B. den HDMI-Audioendpunkt dieses Displays)."),
-            Columns(columns, 12, outputs.Select(o => o.View).ToArray())));
+            outputPanel));
         sections.Children.Add(SettingsSection("\uE8B7", Loc.T("Watch folder", "Watchfolder"),
             Loc.T("Media files in this folder fill the list of output 1 in alphanumeric order. If it contains subfolders named Display1 to Display4, these fill the lists of outputs 1 to 4 instead.", "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4."),
             watchRow));
@@ -237,11 +316,27 @@ public sealed partial class MainWindow
             // Ohne diese Werte begrenzt WinUI den Dialog auf 548 × 756
             dlg.Resources["ContentDialogMaxWidth"] = width + 60;
             dlg.Resources["ContentDialogMaxHeight"] = height + 240;
+            restart.Click += (_, _) =>
+            {
+                // Läuft gerade etwas, braucht es einen zweiten Klick: der Neustart macht alle Outputs schwarz
+                if (!restartAsked && _channels.Any(c => c.Engine?.Current != null))
+                {
+                    restartAsked = true;
+                    outputStatus.Text = Loc.T("This interrupts playback on all outputs. Click again to restart.", "Das unterbricht die Wiedergabe auf allen Outputs. Zum Neustart noch einmal klicken.");
+                    return;
+                }
+                restartNow = true;
+                dlg.Hide();
+            };
             res = await dlg.ShowAsync();
         }
-        finally { SetHostsVisible(true); }
+        finally
+        {
+            HideIdentify();
+            SetHostsVisible(true);
+        }
 
-        if (res != ContentDialogResult.Primary) return;
+        if (_closed || (res != ContentDialogResult.Primary && !restartNow)) return;
 
         for (int i = 0; i < outputs.Count; i++)
             (_settings.Outputs[i].Screen, _settings.Outputs[i].AudioDevice) = outputs[i].Read();
@@ -252,6 +347,7 @@ public sealed partial class MainWindow
         ApplyLanguage((languageBox.SelectedItem as Choice)?.Value ?? Loc.English);
         var watchError = ApplyWatchFolder(watchBox.Text);
         _settings.Save();
+        if (restartNow && watchError == null) { Restart(); return; }
         StatusText.Text = watchError ?? Loc.T("Settings saved. Changes other than language and watch folder apply after a restart.", "Einstellungen gespeichert. Außer Sprache und Watchfolder gelten Änderungen erst nach einem Neustart.");
     }
 }

@@ -414,9 +414,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void MainWindow_Closed(object sender, WindowEventArgs args)
+    private void MainWindow_Closed(object sender, WindowEventArgs args) => Shutdown();
+
+    /// <summary>Speichert Listen und Einstellungen und gibt Outputs und API-Port frei.</summary>
+    private void Shutdown()
     {
+        if (_closed) return;
         _closed = true;
+        HideIdentify();
         StopWatch();
         try { _api?.Dispose(); } catch { }
         foreach (var ch in _channels)
