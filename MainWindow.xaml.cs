@@ -12,7 +12,9 @@ using MediaPlayerRegie.Models;
 using MediaPlayerRegie.Mpv;
 using MediaPlayerRegie.Native;
 using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -129,8 +131,8 @@ public sealed partial class MainWindow : Window
         }
 
         foreach (var ch in _channels)
-            OutputBar.Items.Add(new SelectorBarItem { Text = ch.Title, Tag = ch });
-        OutputBar.SelectedItem = OutputBar.Items[0];   // löst OutputBar_SelectionChanged aus
+            OutputBar.Children.Add(CreateOutputTab(ch));
+        SwitchView(_channels[0]);
 
         StatusText.Text = Loc.T($"Ready · {_channels.Count} output(s)", $"Bereit · {_channels.Count} Output(s)");
         if (errors.Count > 0) StatusText.Text += Loc.T(" · Errors: ", " · Fehler: ") + string.Join("; ", errors);
@@ -138,9 +140,33 @@ public sealed partial class MainWindow : Window
         StartWatch();
     }
 
-    private void OutputBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    /// <summary>Reiter mit farbiger Nummer; der gewählte ist in der Farbe des Outputs getönt.</summary>
+    private ToggleButton CreateOutputTab(OutputChannel ch)
     {
-        if (sender.SelectedItem?.Tag is OutputChannel ch) SwitchView(ch);
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        content.Children.Add(OutputBadge.Create(ch.Number, 28));
+        content.Children.Add(new TextBlock { Text = ch.Title, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+
+        var tab = new ToggleButton { Content = content, Tag = ch, Padding = new Thickness(6, 5, 14, 5), CornerRadius = new CornerRadius(10) };
+        AutomationProperties.SetName(tab, ch.Title);
+        foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+        {
+            tab.Resources["ToggleButtonBackground" + state] = OutputBadge.Brush(ch.Number, 0x40);
+            tab.Resources["ToggleButtonBorderBrush" + state] = OutputBadge.Brush(ch.Number);
+            tab.Resources["ToggleButtonForeground" + state] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        }
+        tab.Click += (_, _) =>
+        {
+            SwitchView(ch);
+            UpdateOutputTabs();   // ein Klick auf den gewählten Reiter würde ihn sonst abwählen
+        };
+        return tab;
+    }
+
+    private void UpdateOutputTabs()
+    {
+        foreach (var tab in OutputBar.Children.OfType<ToggleButton>())
+            tab.IsChecked = ReferenceEquals(tab.Tag, _view);
     }
 
     private static string DisplayLabel(OutputChannel ch)
@@ -183,6 +209,9 @@ public sealed partial class MainWindow : Window
         UpdateFrames();
         UpdateHosts();
 
+        UpdateOutputTabs();
+        ProgramBadge.Child = OutputBadge.Create(ch.Number, 22);
+        ListCard.BorderBrush = OutputBadge.Brush(ch.Number, 0x99);
         UpdateOutputTexts(ch);
         ResetCueSlider(ch.Engine?.CueItem);
         OnStateChanged();
@@ -460,167 +489,6 @@ public sealed partial class MainWindow : Window
             await dlg.ShowAsync();
         }
         finally { SetHostsVisible(true); }
-    }
-
-    private async void Settings_Click(object sender, RoutedEventArgs e)
-    {
-        // Display 1 = Hauptdisplay mit der App; Outputs laufen auf Display 2, 3, …
-        var all = Win32.GetScreens();
-        var others = all.Where(x => !x.IsPrimary).OrderBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase).ToList();
-
-        var screenChoices = new List<Choice>
-        {
-            new(Loc.T("— not used —", "— nicht verwenden —"), "OFF"),
-            new(Loc.T("Automatic (next free display)", "Automatisch (nächstes freies Display)"), ""),
-            new(Loc.T("Test window (not fullscreen)", "Testfenster (kein Vollbild)"), "WINDOW")
-        };
-        foreach (var s in others)
-            screenChoices.Add(new($"Display {DisplayNumber(s)} · {s.Width}×{s.Height} ({s.DeviceName})", s.DeviceName));
-
-        var audioChoices = new List<Choice> { new(Loc.T("Windows default device", "Windows-Standardgerät"), "") };
-        foreach (var (name, desc) in AudioDevices.List())
-            audioChoices.Add(new(desc, name));
-
-        var hwChoices = new List<Choice>
-        {
-            new(Loc.T("Automatic (safe)", "Automatisch (sicher)"), "auto-safe"),
-            new(Loc.T("Automatic", "Automatisch"), "auto"),
-            new("Direct3D 11", "d3d11va"),
-            new(Loc.T("Off (software)", "Aus (Software)"), "no")
-        };
-
-        var screenBoxes = new List<ComboBox>();
-        var audioBoxes = new List<ComboBox>();
-        var panel = new StackPanel { Spacing = 8, MinWidth = 560 };
-
-        var languageChoices = new List<Choice> { new("English", Loc.English), new("Deutsch", Loc.GermanCode) };
-        var languageBox = new ComboBox { ItemsSource = languageChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch,
-                                         Header = "Language / Sprache", Margin = new Thickness(0, 0, 0, 8) };
-        languageBox.SelectedItem = languageChoices.First(c => c.Value == (Loc.German ? Loc.GermanCode : Loc.English));
-        panel.Children.Add(languageBox);
-        panel.Children.Add(new TextBlock
-        {
-            Text = Loc.T("Display 1 is the main display with this window. Each output has its own display, media list and audio device (for example, the HDMI audio endpoint of that display).", "Display 1 ist das Hauptdisplay mit dieser Oberfläche. Jeder Output hat ein eigenes Display, eine eigene Medienliste und einen eigenen Tonausgang (z. B. den HDMI-Audioendpunkt dieses Displays)."),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["MutedBrush"]
-        });
-
-        for (int i = 0; i < AppSettings.MaxOutputs; i++)
-        {
-            var cfg = _settings.Outputs[i];
-            var sb = new ComboBox { ItemsSource = screenChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "Display" };
-            sb.SelectedItem = screenChoices.FirstOrDefault(c => c.Value == cfg.Screen) ?? screenChoices[0];
-            var ab = new ComboBox { ItemsSource = audioChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = Loc.T("Audio", "Ton") };
-            ab.SelectedItem = audioChoices.FirstOrDefault(c => c.Value == cfg.AudioDevice) ?? audioChoices[0];
-            screenBoxes.Add(sb); audioBoxes.Add(ab);
-
-            var g = new Grid { ColumnSpacing = 10 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.Children.Add(sb);
-            Grid.SetColumn(ab, 1);
-            g.Children.Add(ab);
-
-            panel.Children.Add(new TextBlock { Text = $"Output {i + 1}", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-            panel.Children.Add(g);
-        }
-
-        // Watchfolder: Pfad eintippen oder auswählen, leer = aus
-        var watchBox = new TextBox { Text = _settings.WatchFolder, Header = Loc.T("Watch folder", "Watchfolder"), PlaceholderText = Loc.T("Off – no folder selected", "Aus – kein Ordner gewählt") };
-        var watchPick = new Button { Content = Loc.T("Browse…", "Auswählen …"), VerticalAlignment = VerticalAlignment.Bottom };
-        var watchOff = new Button { Content = Loc.T("Off", "Aus"), VerticalAlignment = VerticalAlignment.Bottom };
-        watchPick.Click += async (_, _) =>
-        {
-            try
-            {
-                // Startet unter "Videos", danach merkt sich Windows den zuletzt gewählten Ordner. Die eigene Kennung
-                // trennt das vom Dialog "Medien hinzufügen".
-                var picker = new FolderPicker
-                {
-                    SuggestedStartLocation = PickerLocationId.VideosLibrary,
-                    SettingsIdentifier = "Watchfolder"
-                };
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
-                picker.FileTypeFilter.Add("*");
-                var folder = await picker.PickSingleFolderAsync();
-                if (folder == null) return;
-                // Die Videos-Bibliothek selbst hat keinen Pfad: dann den Ordner dahinter nehmen
-                if (!string.IsNullOrEmpty(folder.Path)) watchBox.Text = folder.Path;
-                else if (folder.IsEqual(KnownFolders.VideosLibrary))
-                    watchBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-            }
-            catch (Exception ex) { AppPaths.Log("Ordnerauswahl: " + ex); }
-        };
-        watchOff.Click += (_, _) => watchBox.Text = "";
-
-        var watchGrid = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 12, 0, 0) };
-        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        watchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        watchGrid.Children.Add(watchBox);
-        Grid.SetColumn(watchPick, 1);
-        watchGrid.Children.Add(watchPick);
-        Grid.SetColumn(watchOff, 2);
-        watchGrid.Children.Add(watchOff);
-        panel.Children.Add(watchGrid);
-        panel.Children.Add(new TextBlock
-        {
-            Text = Loc.T("Media files in this folder fill the list of output 1 in alphanumeric order. If it contains subfolders named Display1 to Display4, these fill the lists of outputs 1 to 4 instead.", "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4."),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["MutedBrush"]
-        });
-
-        panel.Children.Add(BuildSyncTestPanel());
-
-        var hwBox = new ComboBox { ItemsSource = hwChoices, DisplayMemberPath = "Label", HorizontalAlignment = HorizontalAlignment.Stretch, Header = Loc.T("Hardware acceleration", "Hardware-Beschleunigung"), Margin = new Thickness(0, 12, 0, 0) };
-        hwBox.SelectedItem = hwChoices.FirstOrDefault(c => c.Value == _settings.HwDec) ?? hwChoices[0];
-        var apiSwitch = new ToggleSwitch { Header = Loc.T("TCP API for Companion", "TCP-API für Companion"), IsOn = _settings.ApiEnabled, OnContent = Loc.T("On", "An"), OffContent = Loc.T("Off", "Aus") };
-        var portBox = new NumberBox { Header = Loc.T("API port", "API-Port"), Minimum = 1024, Maximum = 65535, Value = _settings.ApiPort,
-                                      SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
-        panel.Children.Add(hwBox);
-        panel.Children.Add(apiSwitch);
-        panel.Children.Add(portBox);
-        panel.Children.Add(new TextBlock
-        {
-            Text = Loc.T("Language and watch folder apply immediately. All other changes apply after restarting the app.", "Sprache und Watchfolder gelten sofort, alle anderen Änderungen nach einem Neustart der Anwendung."),
-            Foreground = (Brush)Application.Current.Resources["MutedBrush"],
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 10, 0, 0)
-        });
-
-        SetHostsVisible(false);
-        ContentDialogResult res;
-        try
-        {
-            var dlg = new ContentDialog
-            {
-                Title = Loc.T("Settings", "Einstellungen"),
-                Content = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-                PrimaryButtonText = Loc.T("Save", "Speichern"),
-                CloseButtonText = Loc.T("Cancel", "Abbrechen"),
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = Root.XamlRoot
-            };
-            res = await dlg.ShowAsync();
-        }
-        finally { SetHostsVisible(true); }
-
-        if (res == ContentDialogResult.Primary)
-        {
-            for (int i = 0; i < AppSettings.MaxOutputs; i++)
-            {
-                _settings.Outputs[i].Screen = (screenBoxes[i].SelectedItem as Choice)?.Value ?? "OFF";
-                _settings.Outputs[i].AudioDevice = (audioBoxes[i].SelectedItem as Choice)?.Value ?? "";
-            }
-            _settings.OutputScreen = _settings.Outputs[0].Screen == "OFF" ? "" : _settings.Outputs[0].Screen;
-            _settings.HwDec = (hwBox.SelectedItem as Choice)?.Value ?? "auto-safe";
-            _settings.ApiEnabled = apiSwitch.IsOn;
-            if (!double.IsNaN(portBox.Value)) _settings.ApiPort = (int)Math.Clamp(portBox.Value, 1024, 65535);
-            ApplyLanguage((languageBox.SelectedItem as Choice)?.Value ?? Loc.English);
-            var watchError = ApplyWatchFolder(watchBox.Text);
-            _settings.Save();
-            StatusText.Text = watchError ?? Loc.T("Settings saved. Changes other than language and watch folder apply after a restart.", "Einstellungen gespeichert. Außer Sprache und Watchfolder gelten Änderungen erst nach einem Neustart.");
-        }
     }
 
     // ------------------------------------------------------------------ Import
