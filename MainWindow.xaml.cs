@@ -78,6 +78,7 @@ public sealed partial class MainWindow : Window
     private void Root_Loaded(object sender, RoutedEventArgs e)
     {
         if (_channels.Count > 0) return;
+        var watchError = ApplyWatchStartOption();   // läuft erst mit den Outputs an, siehe StartWatch() unten
 
         if (!MpvNative.IsAvailable(out var msg))
         {
@@ -137,6 +138,7 @@ public sealed partial class MainWindow : Window
         StatusText.Text = Loc.T($"Ready · {_channels.Count} output(s)", $"Bereit · {_channels.Count} Output(s)");
         if (errors.Count > 0) StatusText.Text += Loc.T(" · Errors: ", " · Fehler: ") + string.Join("; ", errors);
         StartApi();
+        if (watchError != null) StatusText.Text += " · " + watchError;
         StartWatch();
     }
 

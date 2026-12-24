@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     private readonly List<string> _formerWatchFolders = new();
     private WatchFolderSync? _watchSync;
     private CancellationTokenSource? _watchCts;
+    private bool _watchEnabled;   // gilt nur für diese Sitzung, siehe AppSettings.WatchFolder
     private bool _listDragging;
 
     private static bool IsMedia(string path) => MediaExt.Contains(Path.GetExtension(path).ToLowerInvariant());
@@ -32,10 +33,14 @@ public sealed partial class MainWindow
     private void RunWatch()
     {
         StopWatch();
-        if (string.IsNullOrWhiteSpace(_settings.WatchFolder) || _channels.Count == 0) return;
+        if (!_watchEnabled || string.IsNullOrWhiteSpace(_settings.WatchFolder) || _channels.Count == 0) return;
         try
         {
             var scanner = new WatchFolderScanner(_settings.WatchFolder, IsMedia);
+            // Beim Wechsel weichen die Einträge des vorigen Ordners, auch wenn dazwischen ein Neustart lag
+            if (_settings.LastWatchedFolder is { Length: > 0 } last) _formerWatchFolders.Add(last);
+            _formerWatchFolders.RemoveAll(f => f.Equals(_settings.WatchFolder, StringComparison.OrdinalIgnoreCase));
+            _settings.LastWatchedFolder = _settings.WatchFolder;
             var sync = new WatchFolderSync(_formerWatchFolders.Prepend(scanner.Root), MediaProbe.Probe);
             sync.Message += m => StatusText.Text = Loc.T("Watch folder · ", "Watchfolder · ") + m;
             _watchSync = sync;
@@ -49,9 +54,24 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Übernimmt den Ordner aus den Einstellungen sofort. Liefert eine Fehlermeldung oder null.</summary>
-    private string? ApplyWatchFolder(string text)
+    /// <summary>Wertet den Startparameter aus. Ohne ihn bleibt der Watchfolder aus. Liefert eine Fehlermeldung oder null.</summary>
+    private string? ApplyWatchStartOption()
     {
+        if (WatchStartOption.Parse(Environment.GetCommandLineArgs().Skip(1)) is not { } option) return null;
+
+        var error = option.Enable is { } enable
+            ? ApplyWatchFolder(option.Folder == "" ? _settings.WatchFolder : option.Folder, enable)
+            : Loc.T($"{WatchStartOption.Name}: enable or disable is missing.", $"{WatchStartOption.Name}: enable oder disable fehlt.");
+        if (error != null) AppPaths.Log("Startparameter: " + error);
+        else _settings.Save();
+        return error;
+    }
+
+    /// <summary>Übernimmt Ordner und Schalter sofort. Liefert eine Fehlermeldung oder null.</summary>
+    private string? ApplyWatchFolder(string text, bool enabled)
+    {
+        if (!enabled) DisableWatch();   // Ausschalten gilt auch dann, wenn der Pfad nicht stimmt
+
         string folder = "";
         if (!string.IsNullOrWhiteSpace(text))
         {
@@ -59,14 +79,22 @@ public sealed partial class MainWindow
             catch (Exception ex) { return Loc.T("Watch folder not applied: ", "Watchfolder nicht übernommen: ") + ex.Message; }
             if (!Path.IsPathFullyQualified(text.Trim())) return Loc.T("Watch folder not applied: enter a full path.", "Watchfolder nicht übernommen: vollständigen Pfad angeben.");
         }
-        if (folder.Equals(_settings.WatchFolder, StringComparison.OrdinalIgnoreCase)) return null;
+        else if (enabled) return Loc.T("Watch folder not applied: choose a folder first.", "Watchfolder nicht übernommen: zuerst einen Ordner wählen.");
 
-        // Beim Wechsel weichen die Einträge des alten Ordners; beim Ausschalten bleiben alle Listen stehen
-        if (_settings.WatchFolder != "") _formerWatchFolders.Add(_settings.WatchFolder);
-        _formerWatchFolders.RemoveAll(f => f.Equals(folder, StringComparison.OrdinalIgnoreCase));
+        if (enabled == _watchEnabled && folder.Equals(_settings.WatchFolder, StringComparison.OrdinalIgnoreCase)) return null;
         _settings.WatchFolder = folder;
+        _watchEnabled = enabled;
         StartWatch();
         return null;
+    }
+
+    /// <summary>Schaltet aus; alle Listen bleiben stehen.</summary>
+    private void DisableWatch()
+    {
+        _watchEnabled = false;
+        StartWatch();
+        // Wird gerade eine Datei überschrieben, meldet niemand mehr ihr Ende: der Eintrag darf nicht gesperrt bleiben
+        foreach (var it in _channels.SelectMany(c => c.Items)) it.IsBusy = false;
     }
 
     private void StopWatch()

@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.17
+**Version:** 0.8.18
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -109,13 +109,29 @@ A selected display or audio device that is currently missing is shown as **Not c
 Two buttons below the tiles help with the setup:
 
 - **Identify** shows a test image on every display in use, until you click the button again or close the settings. It shows the number and colour of the output, a white border, and 4:3 and 2.35:1 frames, all with 2-pixel lines. It follows the current selection, even before you save. If several outputs use the same display, all their numbers appear. Playback continues underneath. Test windows show no image.
-- **Restart for changes** saves the settings and restarts the app. If an item is active on an output, click a second time to confirm, because the restart interrupts all outputs.
+- **Restart for changes** saves the settings and restarts the app. The watch folder stays on or off as set in the dialog. If an item is active on an output, click a second time to confirm, because the restart interrupts all outputs.
 
 Use the tabs above the media list to switch between outputs. All outputs keep playing regardless of the selected tab. To control single outputs or all of them over the network, see [Addressing outputs](#addressing-outputs). Changes to the settings take effect after a restart, except for the language and the watch folder.
 
 ### Watch folder
 
-Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. The setting takes effect immediately. **Off** turns it off and leaves the lists as they are.
+Open **Settings** and choose a folder under **Watch folder**. The first time, the folder dialog opens in your Videos folder. Switch it on or off with the switch next to it. Both settings take effect immediately when you save. Switching it off leaves the lists as they are and keeps the folder, so you do not have to look for it again.
+
+The folder is saved, but the switch is not: **after every start of the app, the watch folder is off.** To switch it on at startup, for example from the Windows startup folder or the Task Scheduler, use the command-line parameter:
+
+```
+av-multi-cue.exe --watchfolder [path] enable
+```
+
+| Example | Result |
+|---|---|
+| `--watchfolder "D:\Show Media" enable` | Uses this folder, saves it as the new setting, and switches the watch folder on |
+| `--watchfolder enable` | Switches the watch folder on with the saved folder |
+| `--watchfolder disable` | Leaves it off, as without the parameter |
+
+The path must be a full path; use quotation marks if it contains spaces. If the parameter is wrong, the watch folder stays off, and the reason appears in the status line and in `error.log`. If the folder is not available yet, for example a network drive after signing in, the app waits for it.
+
+If you switch on a different folder than last time, the items of the previous folder are removed from the lists.
 
 While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber in the middle of the title bar. It does not blink, and it stays on if the folder is temporarily unavailable; the status line reports that.
 
@@ -132,7 +148,7 @@ While the watch folder is on, **WATCHFOLDER ACTIVE** is shown in black on amber 
 - **Replacing** (same file name): the item keeps its settings. A running loop switches to the new version from its start as soon as copying is complete; a paused loop does so when you resume. An item that plays once continues, and uses the new version the next time it starts. If a program overwrites the file in place, the picture may break up or playback may end early.
 - **Unreadable files** are skipped and recorded in `error.log`. If a replacement is unreadable, the item turns red.
 - **Folder unavailable** (for example, a disconnected drive): the lists stay unchanged until it is back.
-- **Remove** only removes the item from the list. It returns if the file changes, is copied in again, or the app restarts.
+- **Remove** only removes the item from the list. It returns if the file changes, is copied in again, or the watch folder is switched on again.
 
 A renamed file counts as a new file and starts with default settings.
 
@@ -285,7 +301,7 @@ The common start of the sync test has been measured on Linux with the playback e
 
 `OUT0` has been tested on Linux with the API command code, the playback engine, libmpv 0.37 and three outputs with small clips, without real video windows, sound devices or the TCP connection. With items that were not preloaded, the common start took about 0.3 seconds. Windows, hardware decoding, large files and HDMI audio have not been tested.
 
-The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
+The main window and the settings dialog have been displayed and operated on Linux with [Uno Platform](https://platform.uno/), which reimplements WinUI, with stand-ins for the playback engine, displays and audio devices. Switching tabs, switching outputs on and off, saving, restarting and the content of the identify image worked. So did switching the watch folder on and off, the `--watchfolder` parameter, and its state after a normal start and after **Restart for changes**, with dummy test files and a stand-in for the media analysis. Placing that image on a specific display could not be tested there. The appearance on Windows may differ slightly.
 
 Taking over the data folder of the old app name has been tested on Linux with sample files, not on Windows.
 
@@ -302,7 +318,9 @@ When you first build and run it, check:
 - **Identify** with several displays: the image fills the right display without a border or taskbar, stays above running playback, and disappears again
 - **Restart for changes**: the app comes back with the new outputs, and the API answers again
 - the coloured output tabs, and the size and scrolling of the settings dialog, also in a small window and with display scaling
-- choosing a watch folder in the settings dialog
+- choosing a watch folder in the settings dialog, and switching it on and off without losing the folder
+- starting with `--watchfolder "<path>" enable` from a shortcut or the Task Scheduler, and starting without it: the watch folder is off
+- **Restart for changes** with the watch folder on: it is on again afterwards
 - **WATCHFOLDER ACTIVE** in the title bar: it appears and disappears with the setting, is centred, and the window can still be dragged there
 - `OUT0 PLAY`, `NEXT`, `PAUSE` and `STOP` with several outputs, also while items are playing
 - starting and stopping the output sync test in the settings, also while something is playing
