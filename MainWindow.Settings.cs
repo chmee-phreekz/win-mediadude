@@ -145,18 +145,22 @@ public sealed partial class MainWindow
     private void Restart()
     {
         Shutdown();
-        try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true })?.Dispose(); }
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true };
+        // Der Schalter wird nicht gespeichert; hier soll er so bleiben, wie er gerade steht. Der Ordner ist gespeichert.
+        if (_watchEnabled) start.Arguments = WatchStartOption.Name + " enable";
+        try { Process.Start(start)?.Dispose(); }
         catch (Exception ex) { AppPaths.Log("Neustart: " + ex); }
         Application.Current.Exit();
     }
 
-    /// <summary>Watchfolder: Pfad eintippen oder auswählen, leer = aus.</summary>
-    private (FrameworkElement View, TextBox Path) BuildWatchFolderRow()
+    /// <summary>Watchfolder: Schalter und Pfad. Ausschalten behält den Pfad, er muss nicht neu gesucht werden.</summary>
+    private (FrameworkElement View, TextBox Path, ToggleSwitch Enabled) BuildWatchFolderRow()
     {
-        var path = new TextBox { Text = _settings.WatchFolder, PlaceholderText = Loc.T("Off – no folder selected", "Aus – kein Ordner gewählt") };
+        var path = new TextBox { Text = _settings.WatchFolder, PlaceholderText = Loc.T("No folder selected", "Kein Ordner gewählt") };
         AutomationProperties.SetName(path, Loc.T("Watch folder", "Watchfolder"));
         var pick = new Button { Content = Loc.T("Browse…", "Auswählen …") };
-        var off = new Button { Content = Loc.T("Off", "Aus") };
+        var enabled = new ToggleSwitch { IsOn = _watchEnabled, OnContent = Loc.T("On", "An"), OffContent = Loc.T("Off", "Aus"), MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(enabled, Loc.T("Watch folder on or off", "Watchfolder an oder aus"));
         pick.Click += async (_, _) =>
         {
             try
@@ -179,18 +183,17 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { AppPaths.Log("Ordnerauswahl: " + ex); }
         };
-        off.Click += (_, _) => path.Text = "";
 
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(pick, 1);
-        Grid.SetColumn(off, 2);
+        Grid.SetColumn(enabled, 2);
         row.Children.Add(path);
         row.Children.Add(pick);
-        row.Children.Add(off);
-        return (row, path);
+        row.Children.Add(enabled);
+        return (row, path, enabled);
     }
 
     private async void Settings_Click(object sender, RoutedEventArgs e)
@@ -264,7 +267,7 @@ public sealed partial class MainWindow
         outputPanel.Children.Add(Columns(columns, 12, outputs.Select(o => o.View).ToArray()));
         outputPanel.Children.Add(outputActions);
 
-        var (watchRow, watchBox) = BuildWatchFolderRow();
+        var (watchRow, watchBox, watchSwitch) = BuildWatchFolderRow();
 
         var hwBox = ChoiceBox(Loc.T("Hardware acceleration", "Hardware-Beschleunigung"), hwChoices, _settings.HwDec);
         var languageBox = ChoiceBox("Language / Sprache", languageChoices, Loc.German ? Loc.GermanCode : Loc.English);
@@ -284,7 +287,7 @@ public sealed partial class MainWindow
             Loc.T("Display 1 is the main display with this window. Each output has its own display, media list and audio device (for example, the HDMI audio endpoint of that display).", "Display 1 ist das Hauptdisplay mit dieser Oberfläche. Jeder Output hat ein eigenes Display, eine eigene Medienliste und einen eigenen Tonausgang (z. B. den HDMI-Audioendpunkt dieses Displays)."),
             outputPanel));
         sections.Children.Add(SettingsSection("\uE8B7", Loc.T("Watch folder", "Watchfolder"),
-            Loc.T("Media files in this folder fill the list of output 1 in alphanumeric order. If it contains subfolders named Display1 to Display4, these fill the lists of outputs 1 to 4 instead.", "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4."),
+            Loc.T("Media files in this folder fill the list of output 1 in alphanumeric order. If it contains subfolders named Display1 to Display4, these fill the lists of outputs 1 to 4 instead. After every start of the app, the watch folder is off.", "Mediendateien in diesem Ordner füllen die Liste von Output 1, alphanumerisch sortiert. Gibt es darin Unterordner Display1 bis Display4, füllen stattdessen diese die Listen von Output 1 bis 4. Nach jedem Start der App ist der Watchfolder aus."),
             watchRow));
         sections.Children.Add(BuildSyncTestPanel());
         sections.Children.Add(Columns(columns, 16,
@@ -345,7 +348,7 @@ public sealed partial class MainWindow
         _settings.ApiEnabled = apiSwitch.IsOn;
         if (!double.IsNaN(portBox.Value)) _settings.ApiPort = (int)Math.Clamp(portBox.Value, 1024, 65535);
         ApplyLanguage((languageBox.SelectedItem as Choice)?.Value ?? Loc.English);
-        var watchError = ApplyWatchFolder(watchBox.Text);
+        var watchError = ApplyWatchFolder(watchBox.Text, watchSwitch.IsOn);
         _settings.Save();
         if (restartNow && watchError == null) { Restart(); return; }
         StatusText.Text = watchError ?? Loc.T("Settings saved. Changes other than language and watch folder apply after a restart.", "Einstellungen gespeichert. Außer Sprache und Watchfolder gelten Änderungen erst nach einem Neustart.");

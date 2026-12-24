@@ -95,8 +95,14 @@ internal sealed class AppSettings
     /// <summary>Sprache der Oberfläche: "en" (Standard) oder "de".</summary>
     public string Language { get; set; } = "en";
 
-    /// <summary>Ordner, der die Listen automatisch füllt; "" = aus.</summary>
+    /// <summary>
+    /// Ordner, der die Listen automatisch füllt; "" = keiner gewählt. Ob der Watchfolder eingeschaltet ist, wird
+    /// bewusst nicht gespeichert: nach jedem Start ist er aus, außer der Startparameter schaltet ihn ein.
+    /// </summary>
     public string WatchFolder { get; set; } = "";
+
+    /// <summary>Ordner, der die Listen zuletzt tatsächlich gefüllt hat. Seine Einträge weichen, wenn ein anderer eingeschaltet wird.</summary>
+    public string? LastWatchedFolder { get; set; }
 
     public static AppSettings Load()
     {
@@ -115,6 +121,7 @@ internal sealed class AppSettings
     /// <summary>Alte Einstellungen (ein Ausgabedisplay) werden zu Output 1; es gibt immer vier Slots.</summary>
     public AppSettings Normalize()
     {
+        LastWatchedFolder ??= WatchFolder;   // bis v0.8.17 war ein gewählter Ordner immer eingeschaltet
         if (Outputs.Count == 0) Outputs.Add(new OutputConfig { Screen = OutputScreen });
         while (Outputs.Count < MaxOutputs) Outputs.Add(new OutputConfig { Screen = "OFF" });
         if (Outputs.Count > MaxOutputs) Outputs.RemoveRange(MaxOutputs, Outputs.Count - MaxOutputs);
