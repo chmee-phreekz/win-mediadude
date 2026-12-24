@@ -21,7 +21,7 @@ internal interface IWatchTarget
     void FileChanging(MediaItem item);
     /// <summary>Die neue Fassung ist vollständig und eingelesen.</summary>
     void FileReplaced(MediaItem item);
-    /// <summary>Die Datei ist gelöscht oder unlesbar.</summary>
+    /// <summary>Die Datei ist unlesbar, oder ihr Eintrag verschwindet gleich aus der Liste.</summary>
     void FileLost(MediaItem item);
     void Save();
 }
@@ -147,8 +147,8 @@ internal sealed class WatchFolderSync
 
             it.IsBusy = false;
             it.IsMissing = true;
+            if (target.IsLive(it)) continue;     // MainWindow.Files zeigt das Ersatzbild, Eintrag geht danach
             target.FileLost(it);
-            if (target.IsLive(it)) continue;     // läuft aus der geöffneten Datei weiter, Eintrag geht danach
 
             target.Items.Remove(it);
             _removed[Key(source.Output, it.Path)] = it;
@@ -159,7 +159,7 @@ internal sealed class WatchFolderSync
     }
 
     /// <summary>Liegt die Datei direkt in einem Ordner, der diesen Output füllt?</summary>
-    private bool IsManaged(int output, string path)
+    public bool IsManaged(int output, string path)
     {
         var dir = Path.GetDirectoryName(path);
         return dir != null && _roots.Any(r =>
@@ -190,7 +190,7 @@ internal sealed class WatchFolderSync
         int attempts = _failed.TryGetValue(file.Path, out var f) && f.Stamp == file.Stamp ? f.Attempts + 1 : 1;
         _failed[file.Path] = (file.Stamp!, attempts);
         if (attempts < MaxProbeAttempts) return;
-        AppPaths.Log($"Watchfolder {file.Path}: {error}");
+        AppPaths.Log($"File check {file.Path}: {error}");
         Message?.Invoke(Loc.T($"Unreadable: {Path.GetFileName(file.Path)} ({error})", $"Nicht lesbar: {Path.GetFileName(file.Path)} ({error})"));
     }
 

@@ -5,7 +5,7 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <!-- Einzige Stelle für die Versionsnummer; die Titelleiste liest sie aus der Assembly -->
-    <Version>0.9.1</Version>
+    <Version>0.9.2</Version>
     <!-- Herausgeber: "Firma" in den Dateieigenschaften der EXE -->
     <Authors>chmee-phreekz</Authors>
     <Company>chmee-phreekz</Company>
@@ -35,6 +35,13 @@
   <!-- libmpv-2.dll in den Ordner "libmpv" legen: wird automatisch neben die EXE kopiert. -->
   <ItemGroup>
     <None Include="libmpv\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Ersatzbild für gelöschte Dateien: landet in "Assets" neben der EXE. -->
+  <ItemGroup>
+    <None Remove="Assets\File-removed.png" />
+    <Content Remove="Assets\File-removed.png" />
+    <Content Include="Assets\File-removed.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Testclip für den Sync-Test der Outputs (siehe README): landet in "TestMedia" neben der EXE. -->

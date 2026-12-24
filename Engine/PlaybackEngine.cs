@@ -62,11 +62,21 @@ internal sealed class PlaybackEngine : IDisposable
         public bool FrameReady;                    // geladen, und das erste Bild steht
         public DateTime LoadedAt = DateTime.MinValue;
         public SeamlessLoop? Loop;                 // null = Datei direkt geladen
-        public double FirstFrame => Loop != null ? 0 : Item?.StartSec ?? 0;   // Startpunkt in der Zeit von mpv
+        public bool Removed;                       // Datei fehlt: Das Deck zeigt stattdessen das Ersatzbild
+        public double FirstFrame => Loop != null || Removed ? 0 : Item?.StartSec ?? 0;   // Startpunkt in der Zeit von mpv
         public int? LastPass;                      // Loop wurde auf "einmal" gestellt: nach diesem Durchlauf ist Schluss
     }
 
     private Deck? Standby => _live != null && _decks.Length == 2 ? _decks[1 - _live.Index] : null;
+
+    /// <summary>Ersatzbild "File removed", liegt neben der EXE.</summary>
+    private static string RemovedImage => Path.Combine(AppContext.BaseDirectory, "Assets", "File-removed.png");
+    /// <summary>So lange steht das Ersatzbild, dann gilt die Einstellung "Am Ende" des Mediums. Im Loop bleibt es stehen.</summary>
+    public const double RemovedSeconds = 5;
+
+    /// <summary>true, wenn das Deck dieses Medium mit den aktuellen Einstellungen enthält und die Datei seither weder verschwunden noch zurückgekehrt ist.</summary>
+    private static bool Holds(Deck d, MediaItem it) =>
+        ReferenceEquals(d.Item, it) && d.Key == KeyOf(it) && d.Removed == !File.Exists(it.Path);
 
     private static string KeyOf(MediaItem it) =>
         FormattableString.Invariant($"{it.Path}|{it.StartSec:F4}|{it.EndEff:F4}|{(int)it.Mode}|{it.IsImage}") +
@@ -75,6 +85,11 @@ internal sealed class PlaybackEngine : IDisposable
     public MediaItem? Current { get; private set; }
     public PlayState State { get; private set; } = PlayState.None;
     public double PositionSec { get; private set; }
+    /// <summary>Auf der Ausgabe steht das Ersatzbild, weil die Datei des laufenden Mediums fehlt.</summary>
+    public bool ShowsRemoved => Current != null && _live is { Removed: true };
+    /// <summary>Beginn und Ende des laufenden Mediums; das Ersatzbild hat eigene Zeiten.</summary>
+    public double CurrentStart => ShowsRemoved ? 0 : Current?.StartSec ?? 0;
+    public double CurrentEnd => ShowsRemoved ? RemovedSeconds : Current?.EndEff ?? 0;
     public bool OutputVisible => _form is { Visible: true };
 
     // Preview (Cue)
@@ -219,6 +234,14 @@ internal sealed class PlaybackEngine : IDisposable
         bool wasLive = ReferenceEquals(d, _live) && Current != null;
         bool wasPending = ReferenceEquals(d, _pendingTake);
 
+        // Datei ist weg: Ersatzbild statt Schwarz. Ist schon ein anderer Start unterwegs, löst der gleich ab
+        if (!d.Removed && d.Item is { IsBusy: false } gone && !File.Exists(gone.Path))
+        {
+            if (!wasLive) LoadDeck(d, gone, paused: true);
+            else if (_pendingTake == null && _together == null) Play(gone);
+            return;
+        }
+
         // Lässt sich der nahtlose Loop nicht öffnen, dieselbe Datei direkt laden (Loop mit Rücksprung)
         if (!wasLive && !d.Loaded && d.Loop != null && d.Item is { IsBusy: false } it)
         {
@@ -236,7 +259,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (wasLive && Current is { IsBusy: true, Mode: LoopMode.Loop }) return;
 
         if (wasLive) StopCurrent();
-        else if (wasPending) _pendingTake = null;
+        else if (wasPending) { _pendingTake = null; CancelSwap(); }
         else if (!wasNext) return; // Fehler beim Vorladen: stillschweigend verwerfen, der Start lädt neu und meldet dann
 
         Failed?.Invoke(Loc.T($"Playback failed: {name} ({MpvPlayer.ErrorString(error)})", $"Wiedergabe fehlgeschlagen: {name} ({MpvPlayer.ErrorString(error)})"));
@@ -254,12 +277,12 @@ internal sealed class PlaybackEngine : IDisposable
         if (sb == null || _pendingTake != null || _together != null) return;
         if (_swapPending) { _afterSwap = it; return; }   // Standby ist belegt, wird nach dem Wechsel nachgeholt
 
-        if (it == null || ReferenceEquals(it, Current) || it.IsBusy || !File.Exists(it.Path))
+        if (it == null || ReferenceEquals(it, Current) || it.IsBusy)
         {
             ClearDeck(sb);
             return;
         }
-        if (ReferenceEquals(sb.Item, it) && sb.Key == KeyOf(it)) return; // bereits bereit
+        if (Holds(sb, it)) return; // bereits bereit
 
         LoadDeck(sb, it, paused: true);
     }
@@ -279,7 +302,8 @@ internal sealed class PlaybackEngine : IDisposable
         d.Loaded = false;
         d.FrameReady = false;
         d.LastPass = null;
-        d.Loop = seamless ? CreateLoop(it) : null;
+        d.Removed = !File.Exists(it.Path);
+        d.Loop = seamless && !d.Removed ? CreateLoop(it) : null;
         Configure(d.Player, it, d, withAudio: true, paused);
     }
 
@@ -343,10 +367,10 @@ internal sealed class PlaybackEngine : IDisposable
         _reloadOnResume = false;
         ForgetNext();
         Current = item;
-        PositionSec = item.StartSec;
+        PositionSec = CurrentStart;
         _lastEnd = DateTime.MinValue;
         _prevSpeed = 1.0;
-        _imgBase = item.StartSec;
+        _imgBase = CurrentStart;
         _imgSw.Restart();
 
         if (_prev != null)
@@ -381,7 +405,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (!ReferenceEquals(item, Current)) { _swapPending = false; _afterSwap = null; }
 
         sb.Player.DrainEvents();
-        if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item)))
+        if (!Holds(sb, item))
             LoadDeck(sb, item, paused: true);
 
         _pendingTake = sb;
@@ -423,7 +447,7 @@ internal sealed class PlaybackEngine : IDisposable
                     group.Remove(s);
                     if (!Mine(s.Engine)) continue;
                     s.Engine.CancelTogether();
-                    if (!s.Item.IsBusy && File.Exists(s.Item.Path)) s.Engine.Play(s.Item);   // meldet auch Ladefehler
+                    if (!s.Item.IsBusy) s.Engine.Play(s.Item);   // meldet auch Ladefehler
                 }
                 if (group.Count == 0) return false;
                 if (group.All(s => reached(s.Engine.Standby!))) return true;
@@ -432,7 +456,7 @@ internal sealed class PlaybackEngine : IDisposable
         }
 
         // Standbilder haben keine laufende Zeit und keinen Ton, sie brauchen keinen Anlauf
-        static bool Runs(Deck d) => d.Item is { IsImage: false };
+        static bool Runs(Deck d) => d is { Item.IsImage: false, Removed: false };
         static double RunUp(Deck d) => Math.Min(0.2, (d.Item!.EndEff - d.Item.StartSec) / 2);
 
         bool ready = await All(d => d.FrameReady);
@@ -486,7 +510,7 @@ internal sealed class PlaybackEngine : IDisposable
         _pendingTake = null;
         _swapPending = false;
         _afterSwap = null;
-        if (ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item))
+        if (Holds(sb, item))
         {
             // Schon vorgeladen; nur der Pegel kann sich seither geändert haben
             if (!item.IsImage) ApplyVolume(sb.Player, item.VolumeDb);
@@ -517,7 +541,7 @@ internal sealed class PlaybackEngine : IDisposable
     {
         p.SetProperty("pause", paused ? "yes" : "no");
         p.SetProperty("speed", "1");
-        bool img = it.IsImage;
+        bool img = it.IsImage || deck.Removed;
         var seamless = deck.Loop;
         p.SetProperty("start", !img && seamless == null && it.StartSec > 0.0005 ? MpvPlayer.Num(it.StartSec) : "0");
         ConfigureDecoder(p, lookahead: seamless != null && it.HasVideo, withAudio ? "512MiB" : "128MiB");
@@ -533,7 +557,7 @@ internal sealed class PlaybackEngine : IDisposable
             p.SetProperty("mute", it.Muted ? "yes" : "no");
         }
 
-        p.Command("loadfile", seamless?.Url ?? it.Path, "replace");
+        p.Command("loadfile", deck.Removed ? RemovedImage : seamless?.Url ?? it.Path, "replace");
     }
 
     /// <summary>
@@ -566,7 +590,7 @@ internal sealed class PlaybackEngine : IDisposable
     /// </summary>
     private static void ApplyLoop(MpvPlayer p, MediaItem it, Deck deck)
     {
-        bool loop = !it.IsImage && it.Mode == LoopMode.Loop;
+        bool loop = !it.IsImage && !deck.Removed && it.Mode == LoopMode.Loop;
         if (deck.Loop is { } seamless)
         {
             p.SetProperty("ab-loop-a", "no");
@@ -619,7 +643,7 @@ internal sealed class PlaybackEngine : IDisposable
     /// </summary>
     public void ApplyLoopLive(MediaItem item)
     {
-        if (!ReferenceEquals(Current, item) || item.IsImage || _out == null || _live is not { } live) return;
+        if (!ReferenceEquals(Current, item) || item.IsImage || _out == null || _live is not { Removed: false } live) return;
 
         bool loop = item.Mode == LoopMode.Loop;
         bool swap = loop && live.Key != KeyOf(item) && (live.Loop != null || SeamlessLoop.Supports(item));
@@ -650,7 +674,7 @@ internal sealed class PlaybackEngine : IDisposable
         if (Standby is not { } sb || _pendingTake != null || _together != null || item.IsBusy || !File.Exists(item.Path)) return;
         if (!_swapPending) _afterSwap = sb.Item;
         _swapPending = true;
-        if (!(ReferenceEquals(sb.Item, item) && sb.Key == KeyOf(item))) LoadDeck(sb, item, paused: true);
+        if (!Holds(sb, item)) LoadDeck(sb, item, paused: true);
     }
 
     private void CancelSwap()
@@ -687,11 +711,10 @@ internal sealed class PlaybackEngine : IDisposable
         }
     }
 
-    /// <summary>Erneut von vorn, sofern die Datei noch da ist; sonst bleibt das stehende Bild.</summary>
+    /// <summary>Erneut von vorn. Wird die Datei gerade ersetzt, bleibt das stehende Bild; fehlt sie, erscheint das Ersatzbild.</summary>
     private void Restart(MediaItem it)
     {
         if (it.IsBusy) Failed?.Invoke(Loc.T("File is being replaced: ", "Datei wird gerade ersetzt: ") + it.Name);
-        else if (!File.Exists(it.Path)) Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
         else Play(it);
     }
 
@@ -768,7 +791,38 @@ internal sealed class PlaybackEngine : IDisposable
         else if (State == PlayState.Paused) _reloadOnResume = true;
     }
 
-    /// <summary>Die Datei ist weg oder unlesbar. Die Ausgabe läuft aus der geöffneten Datei weiter, solange das geht.</summary>
+    /// <summary>
+    /// Die Datei wurde gelöscht. Vorgeladene Stände wechseln auf das Ersatzbild, ein gerade ladender Start läuft damit weiter.
+    /// Die Ausgabe folgt mit <see cref="ShowRemoved"/>.
+    /// </summary>
+    public void FileRemoved(MediaItem it)
+    {
+        bool starting = _pendingTake != null && ReferenceEquals(_pendingTake.Item, it);
+        bool ready = Standby is { } sb && ReferenceEquals(sb.Item, it) && !ReferenceEquals(Current, it);
+        ReleaseFile(it);
+        if (starting) Play(it);
+        else if (ready) Preroll(it);
+    }
+
+    /// <summary>
+    /// Tauscht das laufende Medium gegen das Ersatzbild, auch wenn mpv aus der offenen Datei noch weiterspielen könnte.
+    /// Ein pausiertes behält sein Bild bis zum Fortsetzen, ein beendetes sein letztes. Darf wiederholt aufgerufen werden.
+    /// </summary>
+    /// <returns>true, wenn der Wechsel (oder ein anderer Start) unterwegs ist.</returns>
+    public bool ShowRemoved(MediaItem it)
+    {
+        if (!ReferenceEquals(Current, it) || ShowsRemoved) return false;
+        if (_pendingTake != null || _together != null) return true;
+        if (State == PlayState.Paused) _reloadOnResume = true;
+        if (State != PlayState.Playing || Standby is not { } sb || !File.Exists(RemovedImage)) return false;
+
+        // Das vorgeladene Medium weicht und kommt nach dem Wechsel zurück
+        if (!_swapPending) _afterSwap = sb.Item;
+        _swapPending = true;
+        return Play(it);
+    }
+
+    /// <summary>Die Datei ist unlesbar. Die Ausgabe läuft aus der geöffneten Datei weiter, solange das geht.</summary>
     public void FileLost(MediaItem it)
     {
         ReleaseFile(it);
@@ -783,12 +837,20 @@ internal sealed class PlaybackEngine : IDisposable
         var c = _cue;
         if (c == null) return;
 
-        if (it == null || it.IsBusy || !File.Exists(it.Path))
+        bool removed = it is { IsBusy: false } && !File.Exists(it.Path);
+        if (it == null || it.IsBusy || removed)
         {
+            // Ohne CueItem bleibt die Bedienung der Preview gesperrt, auch wenn das Ersatzbild steht
             CueItem = null;
             CuePositionSec = 0;
             CuePlaying = false;
-            c.Command("stop");
+            if (removed)
+            {
+                c.SetProperty("start", "0");
+                c.SetProperty("end", "none");
+                c.Command("loadfile", RemovedImage, "replace");
+            }
+            else c.Command("stop");
             return;
         }
 
@@ -857,10 +919,10 @@ internal sealed class PlaybackEngine : IDisposable
             }
         }
 
-        if (Current is { IsImage: true } image)
+        if (Current is { IsImage: true } || ShowsRemoved)
         {
-            PositionSec = Math.Min(_imgBase + _imgSw.Elapsed.TotalSeconds, image.EndEff);
-            if (State == PlayState.Playing && PositionSec >= image.EndEff - 0.001)
+            PositionSec = Math.Min(_imgBase + _imgSw.Elapsed.TotalSeconds, CurrentEnd);
+            if (State == PlayState.Playing && PositionSec >= CurrentEnd - 0.001)
                 HandleEnd(false);
         }
         else if (Current != null)
@@ -898,7 +960,7 @@ internal sealed class PlaybackEngine : IDisposable
     private void PrepareNext()
     {
         if (Current is not { Mode: LoopMode.Once, EndAction: EndAction.Next } it || State != PlayState.Playing) return;
-        if (_pendingTake != null || _together != null || it.EndEff - PositionSec > 5) return;
+        if (_pendingTake != null || _together != null || CurrentEnd - PositionSec > 5) return;
         if ((DateTime.UtcNow - _lastNextCheck).TotalMilliseconds < 500) return;
         _lastNextCheck = DateTime.UtcNow;
 
@@ -940,13 +1002,17 @@ internal sealed class PlaybackEngine : IDisposable
         var it = Current;
         if (it == null) return;
 
+        // Zu früh zu Ende und die Datei nicht mehr erreichbar (z. B. Laufwerk abgezogen)
+        if (!it.IsImage && !ShowsRemoved && !it.IsBusy && it.Mode == LoopMode.Once && PositionSec < it.EndEff - 1
+            && !File.Exists(it.Path) && ShowRemoved(it)) return;
+
         if (it.Mode == LoopMode.Once && it.EndAction == EndAction.Next) { PlayNext(it); return; }
 
-        if (it.IsImage)
+        if (it.IsImage || ShowsRemoved)
         {
-            if (it.Mode == LoopMode.Loop) { _imgBase = it.StartSec; _imgSw.Restart(); }
+            if (it.Mode == LoopMode.Loop) { _imgBase = CurrentStart; _imgSw.Restart(); }
             else if (it.EndAction == EndAction.Stop) StopCurrent();
-            else { _imgSw.Reset(); _imgBase = it.EndEff; SetState(PlayState.Held); }
+            else { _imgSw.Reset(); _imgBase = CurrentEnd; SetState(PlayState.Held); }
             return;
         }
 
@@ -958,6 +1024,7 @@ internal sealed class PlaybackEngine : IDisposable
             {
                 if (it.IsBusy) return;                       // FileReplaced startet die neue Fassung
                 if (File.Exists(it.Path)) { Play(it); return; }
+                if (ShowRemoved(it)) return;
                 StopCurrent();
                 Failed?.Invoke(Loc.T("File not found: ", "Datei nicht gefunden: ") + it.Name);
                 return;
