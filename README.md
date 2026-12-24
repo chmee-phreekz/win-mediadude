@@ -4,7 +4,7 @@ A Windows media player for live show control. It plays videos, audio files and s
 
 Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accelerated playback.
 
-**Version:** 0.8.16
+**Version:** 0.8.17
 
 > **Status:** early development. The C# code compiles, but this WinUI 3 version has not yet been built completely or run on Windows. See [Testing status](#testing-status). The user interface is in English and can be switched to German.
 
@@ -40,7 +40,7 @@ Built with C# / .NET 8, WinUI 3 and [libmpv](https://mpv.io/) for hardware-accel
 
    In Visual Studio, open `av-multi-cue.csproj` and select the **x64** platform.
 
-The version number is set in `<Version>` in `av-multi-cue.csproj` and shown in the title bar.
+The version number is set in `<Version>` in `av-multi-cue.csproj` and shown in the title bar. The publisher, `chmee-phreekz`, is set there in `<Company>` and `<Authors>` and appears in the file properties of the executable.
 
 The result is a self-contained, unpackaged app. The target PC needs neither an MSIX installation nor a .NET runtime.
 
